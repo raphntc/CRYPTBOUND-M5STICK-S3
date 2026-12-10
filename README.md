@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.3.1-5c1218?style=for-the-badge" alt="Versão v0.3.1">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.3.2-5c1218?style=for-the-badge" alt="Versão v0.3.2">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -46,8 +46,9 @@ Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
 ## 📱 Como usar o controle pelo celular (Wi-Fi)
 
-O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle de videogame**
-(direcional em 8 direções, A, B e START). É rapidinho:
+O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle retrô personalizado**
+— carcaça de portátil antigo da cripta, telinha LCD com a caveirinha, cruz clássica
+(diagonais nos cantos), A/B redondos e SELECT/START em pílula. É rapidinho:
 
 1. **Ligue o jogo** e espere chegar no menu
 2. No menu, deixe **WiFi controle: ON** (se estiver OFF, selecione e aperte **BtnA** —
@@ -61,8 +62,8 @@ O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle de videoga
 <table>
   <tr>
     <td align="center" width="55%">
-      <img src="assets/controle-celular.png" alt="Gamepad web do CRYPTBOUND no celular: direcional, A, B e START/MAPA" width="100%"><br>
-      <sub><b>No celular</b> — o gamepad que abre ao conectar na rede do jogo</sub>
+      <img src="assets/controle-celular.png" alt="Controle retrô do CRYPTBOUND no celular: carcaça de portátil antigo, tela LCD com caveirinha, cruz, A, B, SELECT e START" width="100%"><br>
+      <sub><b>No celular</b> — o controle retrô que abre ao conectar na rede do jogo (vire o celular de lado!)</sub>
     </td>
     <td align="center" width="45%">
       <img src="assets/ajuda.png" alt="Tela Como jogar no M5StickS3, com o passo a passo do controle pelo celular" width="100%"><br>
@@ -268,7 +269,9 @@ e também na telinha do aparelho (menu → **Como jogar**). Resumo dos botões d
 | 🕹️ **Direcional** | Explora em 8 direções, com diagonais |
 | 🅰️ **A** | Interage (NPC/placa/altar) ou ataca com a chama |
 | 🅱️ **B** | Anda na direção que a Vela olha |
-| 🗺️ **START/MAPA** | Abre o mapa do mundo |
+| 🗺️ **START** | Abre o mapa do mundo |
+| 📳 **SELECT** | Liga/desliga a vibração do toque |
+| 💀 **Tela do controle** | Mostra o status e o último botão apertado |
 
 Dá pra ligar/desligar no menu (**WiFi controle: ON/OFF**) — ao ligar, a tela de ajuda
 abre automaticamente com a rede e os passos. Com o Wi-Fi ligado, o rodapé do menu
