@@ -25,9 +25,7 @@
 
 ## ▶ Assista: do loading ao menu
 
-<!-- PLAYER-LOADING-MENU: o pai anexa assets/loading-menu.mp4 pela interface
-     do GitHub e cola aqui, sozinha neste paragrafo, a URL
-     https://github.com/user-attachments/assets/... gerada. -->
+https://github.com/user-attachments/assets/c8786667-5016-4f51-b5c7-c4bf926765a1
 
 <p align="center">
   <img src="assets/loading.gif" alt="Loading cinematográfico do CRYPTBOUND: olhos da caveira no escuro, título surgindo, velas acendendo e barra de progresso" width="560">
