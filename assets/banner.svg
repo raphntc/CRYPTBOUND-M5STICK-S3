@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#0a0818"/><stop offset="0.55" stop-color="#1c1232"/>
+<stop offset="1" stop-color="#341c40"/></linearGradient>
+<radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+<stop offset="0" stop-color="#78dcff" stop-opacity="0.20"/>
+<stop offset="1" stop-color="#78dcff" stop-opacity="0"/></radialGradient>
+<linearGradient id="title" x1="0" y1="0" x2="0" y2="1">
+<stop offset="0" stop-color="#fff8e6"/><stop offset="0.55" stop-color="#e8e0cd"/>
+<stop offset="1" stop-color="#b8a888"/></linearGradient>
+</defs>
+<rect width="1200" height="420" fill="url(#sky)"/>
+<rect width="1200" height="420" fill="url(#glow)"/>
+<circle cx="1064" cy="74" r="42" fill="#dcd6be"/>
+<circle cx="1042" cy="60" r="38" fill="#100c22"/>
+<path d="M30 392 V150 Q100 70 170 150 V392" fill="none" stroke="#241c3e" stroke-width="16"/><path d="M360 392 V150 Q430 70 500 150 V392" fill="none" stroke="#241c3e" stroke-width="16"/><path d="M690 392 V150 Q760 70 830 150 V392" fill="none" stroke="#241c3e" stroke-width="16"/>
+<g transform="translate(330,120)" opacity="0.9"><ellipse cx="0" cy="0" rx="9" ry="14" fill="#78dcff"/><ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e8e0cd"/></g><g transform="translate(880,96)" opacity="0.9"><ellipse cx="0" cy="0" rx="9" ry="14" fill="#78dcff"/><ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e8e0cd"/></g><g transform="translate(420,70)" opacity="0.9"><ellipse cx="0" cy="0" rx="9" ry="14" fill="#78dcff"/><ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e8e0cd"/></g><g transform="translate(790,150)" opacity="0.9"><ellipse cx="0" cy="0" rx="9" ry="14" fill="#78dcff"/><ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e8e0cd"/></g><g transform="translate(600,58)" opacity="0.9"><ellipse cx="0" cy="0" rx="9" ry="14" fill="#78dcff"/><ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e8e0cd"/></g>
+<g transform="translate(210,392)"><rect x="-26" y="-64" width="52" height="64" rx="24" fill="#1c1830"/><path d="M0 -44 v18 M-9 -36 h18" stroke="#8c8096" stroke-width="3"/></g><g transform="translate(420,392)"><rect x="-26" y="-64" width="52" height="64" rx="24" fill="#1c1830"/><path d="M0 -44 v18 M-9 -36 h18" stroke="#8c8096" stroke-width="3"/></g><g transform="translate(780,392)"><rect x="-26" y="-64" width="52" height="64" rx="24" fill="#1c1830"/><path d="M0 -44 v18 M-9 -36 h18" stroke="#8c8096" stroke-width="3"/></g><g transform="translate(990,392)"><rect x="-26" y="-64" width="52" height="64" rx="24" fill="#1c1830"/><path d="M0 -44 v18 M-9 -36 h18" stroke="#8c8096" stroke-width="3"/></g>
+<rect y="392" width="1200" height="28" fill="#2c203e"/>
+<rect y="392" width="1200" height="3" fill="#78dcff"/>
+<g transform="translate(70,330)"><rect x="-3" y="0" width="6" height="26" fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/><circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g><g transform="translate(150,356)"><rect x="-3" y="0" width="6" height="26" fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/><circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g><g transform="translate(1050,330)"><rect x="-3" y="0" width="6" height="26" fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/><circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g><g transform="translate(1130,356)"><rect x="-3" y="0" width="6" height="26" fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/><circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g><g transform="translate(250,372)"><rect x="-3" y="0" width="6" height="26" fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/><circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g><g transform="translate(950,372)"><rect x="-3" y="0" width="6" height="26" fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/><circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g>
+<g transform="translate(196,238)">
+<polygon points="-52,154 58,154 0,26" fill="#342252"/>
+<polygon points="-52,154 58,154 0,26" fill="none" stroke="#46385e" stroke-width="3"/>
+<ellipse cx="0" cy="8" rx="46" ry="46" fill="#e8e0cd"/>
+<rect x="-26" y="42" width="52" height="24" fill="#e8e0cd"/>
+<path d="M-14 48 v14 M0 48 v14 M14 48 v14" stroke="#968c7d" stroke-width="4"/>
+<circle cx="-18" cy="8" r="12" fill="#08060e"/><circle cx="20" cy="8" r="12" fill="#08060e"/>
+<circle cx="-15" cy="8" r="4.5" fill="#ff3c30"/><circle cx="23" cy="8" r="4.5" fill="#ff3c30"/>
+<polygon points="-4,26 6,26 1,38" fill="#08060e"/>
+<polygon points="-12,-40 12,-40 0,-86" fill="#ffbe50"/>
+<circle cx="0" cy="-52" r="26" fill="#ffbe50" opacity="0.16"/>
+</g>
+<g transform="translate(1004,222)" opacity="0.95">
+<ellipse cx="0" cy="0" rx="56" ry="64" fill="#5a448a"/>
+<rect x="-56" y="0" width="112" height="58" fill="#5a448a"/>
+<polygon points="-56,58 -28,58 -42,78" fill="#5a448a"/>
+<polygon points="-28,58 0,58 -14,78" fill="#5a448a"/>
+<polygon points="0,58 28,58 14,78" fill="#5a448a"/>
+<polygon points="28,58 56,58 42,78" fill="#5a448a"/>
+<circle cx="-24" cy="-12" r="9" fill="#08060e"/><circle cx="24" cy="-12" r="9" fill="#08060e"/>
+<circle cx="-24" cy="-12" r="3.5" fill="#ff3c30"/><circle cx="24" cy="-12" r="3.5" fill="#ff3c30"/>
+<ellipse cx="0" cy="16" rx="8" ry="13" fill="#08060e"/>
+<polygon points="-36,-66 -12,-66 -24,-106" fill="#f0c85a"/>
+<polygon points="-12,-66 12,-66 0,-116" fill="#f0c85a"/>
+<polygon points="12,-66 36,-66 24,-106" fill="#f0c85a"/>
+</g>
+<text x="600" y="196" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
+ font-size="104" font-weight="bold" fill="url(#title)" letter-spacing="8">CRYPTBOUND</text>
+<line x1="330" y1="226" x2="540" y2="226" stroke="#78dcff" stroke-width="2"/>
+<line x1="660" y1="226" x2="870" y2="226" stroke="#78dcff" stroke-width="2"/>
+<circle cx="600" cy="226" r="6" fill="#ffbe50"/>
+<text x="600" y="272" text-anchor="middle" font-family="Georgia, serif" font-size="38"
+ font-style="italic" fill="#78dcff">Souls of the Hollow Crypt</text>
+<text x="600" y="326" text-anchor="middle" font-family="monospace" font-size="22"
+ fill="#c9bdd6">jogo 2D de historia e exploracao para M5StickS3</text>
+<text x="600" y="360" text-anchor="middle" font-family="monospace" font-size="17"
+ fill="#8c8096">10 salas - 3 capitulos - 14 almas - controle pelo celular</text>
+</svg>
