@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.3.0-5c1218?style=for-the-badge" alt="Versão v0.3.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.3.1-5c1218?style=for-the-badge" alt="Versão v0.3.1">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -43,6 +43,41 @@ Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 > Não são fotos do aparelho.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
+
+## 📱 Como usar o controle pelo celular (Wi-Fi)
+
+O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle de videogame**
+(direcional em 8 direções, A, B e START). É rapidinho:
+
+1. **Ligue o jogo** e espere chegar no menu
+2. No menu, deixe **WiFi controle: ON** (se estiver OFF, selecione e aperte **BtnA** —
+   a tela de ajuda abre sozinha mostrando os próximos passos)
+3. No celular, abra o Wi-Fi e conecte na rede **CRYPTBOUND-CTRL** — **não tem senha**
+4. A página do controle **abre sozinha** (portal cativo). Se não abrir, abra o
+   navegador e acesse **http://192.168.4.1**
+5. **Jogue pelo celular**: direcional para explorar, **A** interage/ataca,
+   **B** anda na direção que a Vela olha e **START/MAPA** abre o mapa do mundo
+
+<table>
+  <tr>
+    <td align="center" width="55%">
+      <img src="assets/controle-celular.png" alt="Gamepad web do CRYPTBOUND no celular: direcional, A, B e START/MAPA" width="100%"><br>
+      <sub><b>No celular</b> — o gamepad que abre ao conectar na rede do jogo</sub>
+    </td>
+    <td align="center" width="45%">
+      <img src="assets/ajuda.png" alt="Tela Como jogar no M5StickS3, com o passo a passo do controle pelo celular" width="100%"><br>
+      <sub><b>No aparelho</b> — menu → <b>Como jogar</b> mostra o passo a passo na telinha</sub>
+    </td>
+  </tr>
+</table>
+
+> ⚠️ **Avisos rápidos**
+> - Nessa rede **não tem internet** — é normal: ela serve só para o controle.
+> - O Android pode avisar que a rede está "sem internet" e perguntar se quer
+>   continuar conectado: toque em **manter/conectar mesmo assim**.
+> - **Nenhum dado é coletado**: a página só envia os botões apertados.
+> - **Funciona sem celular**: os botões físicos BtnA/BtnB fazem tudo
+>   (veja [Controles](#-controles--só-2-botões) mais abaixo).
 
 ## 📖 A história
 
@@ -220,25 +255,24 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 | 🔥 Atacar | **BtnA** com um fantasma na frente (golpe de chama) |
 | 🗺️ Abrir o mapa | **Segurar BtnA + BtnB** |
 | ↕️ Trocar opção no menu | **BtnB** · confirmar com **BtnA** |
+| ❓ Ver como jogar | Menu → **Como jogar** (passo a passo do celular e dos botões na tela) |
 
-## 📱 Controle pelo celular (Wi-Fi)
+## 📱 Controle pelo celular — detalhes
 
-O jogo sobe a própria rede Wi-Fi **CRYPTBOUND-CTRL** com um portal cativo de controle —
-o celular vira um gamepad, e aí a exploração fica ainda mais livre:
+O passo a passo completo está logo no começo deste README, em
+[Como usar o controle pelo celular](#-como-usar-o-controle-pelo-celular-wi-fi),
+e também na telinha do aparelho (menu → **Como jogar**). Resumo dos botões do gamepad:
 
-<p align="center">
-  <img src="assets/controle-celular.png" alt="Gamepad web do CRYPTBOUND no celular" width="640">
-</p>
+| No celular | O que faz |
+|---|---|
+| 🕹️ **Direcional** | Explora em 8 direções, com diagonais |
+| 🅰️ **A** | Interage (NPC/placa/altar) ou ataca com a chama |
+| 🅱️ **B** | Anda na direção que a Vela olha |
+| 🗺️ **START/MAPA** | Abre o mapa do mundo |
 
-1. No celular, conecte na rede **CRYPTBOUND-CTRL** (sem senha)
-2. A página do controle abre sozinha (se não abrir, acesse `http://192.168.4.1`)
-3. Use o **direcional** para explorar em 8 direções (com diagonais), **A** para
-   interagir/atacar, **B** para andar na direção que a Vela olha e **START/MAPA**
-   para abrir o mapa do mundo
-
-É só controle: nenhum dado é coletado. E o jogo funciona **100% sem celular** — os botões
-físicos BtnA/BtnB fazem tudo. Dá pra ligar/desligar o Wi-Fi no menu
-(**WiFi controle: ON/OFF**); com ele ligado, o menu mostra a rede para conectar.
+Dá pra ligar/desligar no menu (**WiFi controle: ON/OFF**) — ao ligar, a tela de ajuda
+abre automaticamente com a rede e os passos. Com o Wi-Fi ligado, o rodapé do menu
+também mostra a rede (**CRYPTBOUND-CTRL**) para conectar.
 
 ## 🎵 Som — trilha de respeito
 
