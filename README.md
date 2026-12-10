@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.2.1-5c1218?style=for-the-badge" alt="Versão v0.2.1">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.3.0-5c1218?style=for-the-badge" alt="Versão v0.3.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -22,6 +22,23 @@
 <p align="center">
   <i>visão de cima · mundo aberto 64×40 tiles · 10 regiões · 3 capítulos · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
+
+## ▶ Assista: do loading ao menu
+
+<!-- PLAYER-LOADING-MENU: o pai anexa assets/loading-menu.mp4 pela interface
+     do GitHub e cola aqui, sozinha neste paragrafo, a URL
+     https://github.com/user-attachments/assets/... gerada. -->
+
+<p align="center">
+  <img src="assets/loading.gif" alt="Loading cinematográfico do CRYPTBOUND: olhos da caveira no escuro, título surgindo, velas acendendo e barra de progresso" width="560">
+</p>
+
+O boot é uma abertura cinematográfica de ~7 segundos sincronizada com a intro
+da trilha: olhos vermelhos abrindo no escuro, a caveira surgindo, o título
+**CRYPTBOUND** letra a letra, velas acendendo, a Vela andando sobre a barra
+de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
+com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
+Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
 > 🕯️ As imagens deste README são renderizadas a partir do mesmo mapa e do mesmo desenho
 > que o firmware faz na tela (`scripts/gen_media.py` lê o mundo direto do `cryptbound.ino`).
@@ -225,11 +242,27 @@ o celular vira um gamepad, e aí a exploração fica ainda mais livre:
 físicos BtnA/BtnB fazem tudo. Dá pra ligar/desligar o Wi-Fi no menu
 (**WiFi controle: ON/OFF**); com ele ligado, o menu mostra a rede para conectar.
 
-## 🎵 Som
+## 🎵 Som — trilha de respeito
 
-Trilha original esparsa em ré menor tocando em loop no menu, nos capítulos, nas cutscenes e no
-mapa (com sub-oscilador), e efeitos sintetizados no jogo: virar, alma reacendida, chave,
-ataque, dano, fantasma libertado, diálogo e seleção de menu. Dá pra desligar no menu (**Som: OFF**).
+Sequenciador próprio não-bloqueante com **órgão, baixo, arpejo, sino/caixa de
+música e pad** simultâneos no speaker do M5StickS3. Tudo original, em ré menor,
+composto em `scripts/gen_music.py` (fonte única das notas):
+
+| Tema | Quando toca |
+|---|---|
+| 🌑 **Intro do loading** | abertura cinematográfica, sincronizada com os olhos/velas |
+| 🕯️ **Tema do menu** | menu e capítulos — intro de sino + tema + variação, ~62s de loop |
+| 🗺️ **Exploração** | no mundo, ambiente dark esparso que ganha camadas a cada capítulo |
+| 👑 **Tensão do Guardião** | perto do trono/Guardião: pedal em ré, coração e trítono distante |
+| 📖 **Cutscene** | caixa de música sombria nos diálogos de capítulo |
+| 🌅 **Final** | amanhecer em ré maior ao acender o altar |
+| ✨ **Fanfarras** | alma reacendida, chave, segredo descoberto, capítulo novo, morte |
+
+E SFX em sequências no mesmo padrão: passos alternados, virar, ataque de chama,
+fantasma libertado, dano, diálogo (tom muda por personagem/linha), placa, porta
+trancada rangendo, porta abrindo com a chave, altar negado, mapa e menu.
+As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
+Dá pra desligar no menu (**Som: OFF**).
 
 ## 📚 Capítulos
 
@@ -265,9 +298,11 @@ O CI do GitHub compila o jogo a cada push para pegar quebras sem precisar do apa
 cryptbound/
 ├── cryptbound/
 │   └── cryptbound.ino    o jogo inteiro (mundo aberto top-down, história, som, arte, portal)
-├── assets/               banner, divisor, screenshots das regiões, fichas e GIF do README
+├── assets/               banner, divisor, screenshots, GIFs e vídeo loading→menu
 ├── scripts/
-│   └── gen_media.py      renderiza as imagens lendo o mapa do firmware
+│   ├── gen_media.py      renderiza as imagens lendo o mapa do firmware
+│   ├── gen_music.py      compõe a trilha (tabelas do firmware + preview em áudio)
+│   └── gen_video.py      vídeo fiel do loading até o menu, com som
 ├── docs/
 │   └── PLANO.md          plano de evolução diária
 └── .github/workflows/    CI de compilação (arduino-cli + M5Unified)
