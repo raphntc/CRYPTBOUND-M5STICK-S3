@@ -54,7 +54,7 @@
 <text x="600" y="272" text-anchor="middle" font-family="Georgia, serif" font-size="38"
  font-style="italic" fill="#78dcff">Souls of the Hollow Crypt</text>
 <text x="600" y="326" text-anchor="middle" font-family="monospace" font-size="22"
- fill="#c9bdd6">jogo 2D de historia e exploracao para M5StickS3</text>
+ fill="#c9bdd6">mundo aberto top-down para M5StickS3</text>
 <text x="600" y="360" text-anchor="middle" font-family="monospace" font-size="17"
- fill="#8c8096">10 salas - 3 capitulos - 14 almas - controle pelo celular</text>
+ fill="#8c8096">64x40 tiles - 10 regioes - 3 capitulos - 14 almas - controle pelo celular</text>
 </svg>
