@@ -5,7 +5,27 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.3.1 — 2026-12-10, controle pelo celular explicado)
+## Estado atual (v0.3.2 — 2026-12-10, controle retrô personalizado)
+
+A v0.3.2 redesenha a página do portal cativo como um **controle retrô
+personalizado** do CRYPTBOUND, a pedido do Raphael ("controle
+personalizado, algo retro"):
+
+- [x] Carcaça de console portátil antigo (sem marca/logo) em pedra/osso
+      dark: parafusos, LEDs POWER/LINK, alto-falante em fendas e canto
+      arredondado assimétrico
+- [x] Tela LCD decorativa central com caveirinha, velas tremulantes,
+      título, status da conexão e último botão apertado (scanlines)
+- [x] D-pad em cruz clássico com diagonais nos cantos, A vermelho-sangue
+      e B âmbar redondos inclinados, SELECT/START em pílula inclinada
+      (SELECT liga/desliga a vibração), feedback visual de pressionado
+      e vibração no toque (`navigator.vibrate`)
+- [x] Paisagem pensada para segurar como controle; página leve inline
+      no firmware (sem CDN, nenhum dado coletado), mesmo protocolo
+      `/input` (8 direções/A/B/START); funciona sem celular igual
+- [x] `assets/controle-celular.png` refeito fiel ao novo visual
+
+### v0.3.1 — controle pelo celular explicado
 
 A v0.3.1 resolve a reclamação de que não havia explicação de como usar o
 controle pelo celular (o passo a passo existia, mas enterrado no README):
