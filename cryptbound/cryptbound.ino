@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.3.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.3.1)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -23,6 +23,8 @@
 //    direcional move em 8 direcoes, A interage/ataca,
 //    B anda na direcao que olha, START abre o mapa.
 //    Sem celular/Wi-Fi, os botoes fisicos fazem tudo.
+//    No menu, "Como jogar" mostra o passo a passo na tela
+//    (e ligar o WiFi controle abre essa ajuda automaticamente).
 //
 //  Trilha original de respeito (v0.3.0): sequenciador proprio
 //  nao-bloqueante com orgao/baixo/arpejo/sino/pad — tema do
@@ -44,7 +46,7 @@
 
 // ---------- Tipos (antes de qualquer funcao: licao do .ino) ----------
 enum GameState {
-  ST_LOADING, ST_MENU, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
+  ST_LOADING, ST_MENU, ST_HELP, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
   ST_DIALOG, ST_DEAD
 };
 enum Dir { DIR_DOWN = 0, DIR_LEFT = 1, DIR_UP = 2, DIR_RIGHT = 3 };
@@ -723,7 +725,7 @@ static void sfxTick() {
 static int8_t desiredSong() {
   switch (state) {
     case ST_LOADING: return loadingBoot ? SONG_LOADING : curSong;
-    case ST_MENU: case ST_CHAPTERS: return SONG_MENU;
+    case ST_MENU: case ST_HELP: case ST_CHAPTERS: return SONG_MENU;
     case ST_CUTSCENE: return cutIsOutro ? SONG_ENDING : SONG_CUTSCENE;
     case ST_DEAD: return SONG_NONE;
     default: break;  // PLAY / MAP / DIALOG: mundo
@@ -1308,18 +1310,19 @@ static void drawMenu() {
   M5.Display.drawString("CRYPTBOUND", 120, 24);
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(C_FLAME);
-  M5.Display.drawString("Souls of the Hollow Crypt", 120, 42);
-  M5.Display.fillRoundRect(62, 52, 116, 76, 7, RGB565(6, 7, 8));
-  M5.Display.drawRoundRect(62, 52, 116, 76, 7, RGB565(58, 60, 58));
-  const char* items[5] = {"Continuar", "Novo jogo", "Capitulos", "Som", "WiFi controle"};
-  for (int i = 0; i < 5; i++) {
-    int y = 62 + i * 14;
+  M5.Display.drawString("Souls of the Hollow Crypt", 120, 40);
+  M5.Display.fillRoundRect(58, 48, 124, 78, 7, RGB565(6, 7, 8));
+  M5.Display.drawRoundRect(58, 48, 124, 78, 7, RGB565(58, 60, 58));
+  const char* items[6] = {"Continuar", "Novo jogo", "Capitulos",
+                          "Como jogar", "Som", "WiFi controle"};
+  for (int i = 0; i < 6; i++) {
+    int y = 56 + i * 12;
     bool sel = (menuSel == i);
-    if (sel) M5.Display.fillRoundRect(68, y - 7, 104, 14, 4, RGB565(62, 17, 21));
+    if (sel) M5.Display.fillRoundRect(64, y - 6, 112, 12, 4, RGB565(62, 17, 21));
     M5.Display.setTextColor(sel ? C_BONE : C_MUTED);
     char buf[28];
-    if (i == 3) snprintf(buf, sizeof(buf), "Som: %s", soundOn ? "ON" : "OFF");
-    else if (i == 4) snprintf(buf, sizeof(buf), "WiFi controle: %s", wifiOn ? "ON" : "OFF");
+    if (i == 4) snprintf(buf, sizeof(buf), "Som: %s", soundOn ? "ON" : "OFF");
+    else if (i == 5) snprintf(buf, sizeof(buf), "WiFi controle: %s", wifiOn ? "ON" : "OFF");
     else snprintf(buf, sizeof(buf), "%s", items[i]);
     M5.Display.drawString(buf, 120, y);
   }
@@ -1330,6 +1333,42 @@ static void drawMenu() {
     M5.Display.drawString("BtnB troca   BtnA confirma", 120, 130);
 }
 
+
+
+// ---------- Ajuda: como jogar / controle pelo celular (v0.3.1) ----------
+// Passo a passo na propria telinha: item "Como jogar" do menu e
+// abertura automatica ao ligar o WiFi controle.
+static void drawHelp() {
+  camX = 20 + (millis() / 90) % 120;
+  camY = 250;
+  clampCam();
+  drawWorld();
+  M5.Display.fillRoundRect(6, 4, 228, 127, 8, RGB565(6, 7, 8));
+  M5.Display.drawRoundRect(6, 4, 228, 127, 8, RGB565(58, 60, 58));
+  M5.Display.setTextDatum(middle_center);
+  M5.Display.setTextSize(2);
+  M5.Display.setTextColor(C_BONE);
+  M5.Display.drawString("COMO JOGAR", 120, 15);
+  M5.Display.setTextSize(1);
+  struct { const char* t; uint16_t c; } lines[] = {
+    {"PELO CELULAR (WiFi)", C_FLAME2},
+    {"1. Menu: WiFi controle ON", C_BONE},
+    {"2. No celular, conecte na rede", C_BONE},
+    {"CRYPTBOUND-CTRL (sem senha)", C_GOLD},
+    {"3. O portal abre sozinho;", C_BONE},
+    {"se nao abrir: 192.168.4.1", C_BONE},
+    {"Direcional anda (8 direcoes)", C_MUTED},
+    {"A interage/ataca   B anda", C_MUTED},
+    {"START abre o mapa", C_MUTED},
+    {"SEM CELULAR: B gira/anda", C_FLAME},
+    {"A interage/ataca   A+B mapa", C_FLAME},
+    {"BtnA volta ao menu", C_BONE_D},
+  };
+  for (int i = 0; i < 12; i++) {
+    M5.Display.setTextColor(lines[i].c);
+    M5.Display.drawString(lines[i].t, 120, 30 + i * 8 + (i > 0 ? 2 : 0));
+  }
+}
 
 // ---------- Loading cinematografico (v0.3.0) ----------
 // Boot (~7,2s, pulavel com BtnA apos 2,6s): olhos no escuro, titulo
@@ -2007,8 +2046,8 @@ void loop() {
       break;
 
     case ST_MENU:
-      if (inB || inDown) { menuSel = (menuSel + 1) % 5; sfxPlay(SFX_MENU_MOVE); }
-      if (inUp) { menuSel = (menuSel + 4) % 5; sfxPlay(SFX_MENU_MOVE); }
+      if (inB || inDown) { menuSel = (menuSel + 1) % 6; sfxPlay(SFX_MENU_MOVE); }
+      if (inUp) { menuSel = (menuSel + 5) % 6; sfxPlay(SFX_MENU_MOVE); }
       if (inA) {
         sfxPlay(SFX_MENU_OK);
         if (menuSel == 0) {  // continuar de onde parou (posicao salva)
@@ -2027,7 +2066,9 @@ void loop() {
         } else if (menuSel == 2) {
           chapterSel = unlockedZone;
           state = ST_CHAPTERS;
-        } else if (menuSel == 3) {
+        } else if (menuSel == 3) {  // ajuda na tela
+          state = ST_HELP;
+        } else if (menuSel == 4) {
           soundOn = !soundOn;
           saveProgress();
           if (!soundOn) {
@@ -2037,10 +2078,16 @@ void loop() {
         } else {
           wifiOn = !wifiOn;
           saveProgress();
-          if (wifiOn) wifiStart(); else wifiStop();
+          if (wifiOn) { wifiStart(); state = ST_HELP; }  // mostra como conectar
+          else wifiStop();
         }
       }
       drawMenu();
+      break;
+
+    case ST_HELP:
+      if (inA || inB || inStart) { sfxPlay(SFX_MENU_OK); state = ST_MENU; }
+      drawHelp();
       break;
 
     case ST_CHAPTERS:
