@@ -3,39 +3,40 @@
 </p>
 
 <p align="center">
-  <b>Jogo 2D de história e exploração para o M5StickS3</b><br>
-  Uma caveirinha, uma cripta apagada e 14 almas para reacender.
+  <b>Jogo 2D de história em mundo aberto top-down para o M5StickS3</b><br>
+  Uma caveirinha, uma cripta apagada e 14 almas para reacender — explore para onde quiser.
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.1.0-6e1e28?style=for-the-badge" alt="Versão v0.1.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.2.0-6e1e28?style=for-the-badge" alt="Versão v0.2.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
 <p align="center">
-  <img src="assets/gameplay.gif" alt="Vela atravessando o Salão das Velas e pulando um fantasma" width="560">
+  <img src="assets/gameplay.gif" alt="Vela explorando a Praça das Velas, vista de cima, com a câmera seguindo" width="560">
 </p>
 
 <p align="center">
-  <i>10 salas interligadas · 3 capítulos · mapa explorável · trilha sonora · controle pelo celular · arte 100% por código</i>
+  <i>visão de cima · mundo aberto 64×40 tiles · 10 regiões · 3 capítulos · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
-> 🕯️ As imagens deste README são renderizadas a partir do mesmo desenho que o firmware
-> faz na tela (`scripts/gen_media.py` espelha a paleta e os bonecos do código).
+> 🕯️ As imagens deste README são renderizadas a partir do mesmo mapa e do mesmo desenho
+> que o firmware faz na tela (`scripts/gen_media.py` lê o mundo direto do `cryptbound.ino`).
 > Não são fotos do aparelho.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
 ## 📖 A história
 
-A caveirinha **Vela** acorda numa cripta onde o **Guardião do Silêncio** apagou todas as almas.
+A caveirinha **Vela** acorda num cemitério onde o **Guardião do Silêncio** apagou todas as almas.
 
-Para libertar a cripta, ela precisa explorar as salas, reacender as **14 chamas das almas**
-escondidas pelo mapa, encontrar as **duas chaves** — a de pedra e a do silêncio —, conversar
-com os mortos que ainda restam e levar pelo menos **8 almas** ao altar do trono.
+Não há fase nem caminho único: o mundo é aberto e você explora na ordem que quiser.
+Reacenda as **14 chamas das almas** escondidas pelas regiões, encontre as **duas chaves** —
+a de pedra e a do silêncio —, converse com os mortos que ainda restam, leia as placas
+e leve pelo menos **8 almas** ao altar do trono, a leste.
 
 > *“VELA: As almas da cripta apagaram. Todas elas. Vou reacender cada chama. Uma por uma.”*
 
@@ -46,8 +47,8 @@ com os mortos que ainda restam e levar pelo menos **8 almas** ao altar do trono.
       <sub><b>Capítulo 1 — O Despertar</b></sub>
     </td>
     <td align="center" width="50%">
-      <img src="assets/cutscene-cap2.png" alt="Cutscene do capítulo 2 — Corredor das Velas" width="100%"><br>
-      <sub><b>Capítulo 2 — Corredor das Velas</b></sub>
+      <img src="assets/cutscene-cap2.png" alt="Cutscene do capítulo 2 — Além da Porta de Pedra" width="100%"><br>
+      <sub><b>Capítulo 2 — Além da Porta de Pedra</b></sub>
     </td>
   </tr>
   <tr>
@@ -64,76 +65,96 @@ com os mortos que ainda restam e levar pelo menos **8 almas** ao altar do trono.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
-## 🗺️ O mapa — uma cripta para explorar
+## 🗺️ O mundo — aberto, de verdade
 
-Não é fase linear: é uma cripta para explorar, voltar e fuçar segredos.
+Um mapa contínuo de **64×40 tiles (1024×640 px)**, visto de cima, com câmera que segue
+a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste e diagonais
+(no celular), colisão com paredes, árvores, túmulos, estantes, pilares e a água do Poço.
 
 <p align="center">
-  <img src="assets/mapa-completo.png" alt="Mapa completo da cripta: 10 salas em 3 capítulos" width="820">
+  <img src="assets/mundo-completo.png" alt="O mundo inteiro do CRYPTBOUND: 64x40 tiles, regiões, portas, lago e altar" width="860">
 </p>
 
-- **10 salas** em 3 zonas/capítulos, ligadas por portas e subidas
-- **Segredos**: salas acima do caminho principal guardam chaves e almas
-- **Portas trancadas** que pedem a chave certa — backtracking de verdade
-- **Minimapa** da cripta (segurar A+B), com salas visitadas e onde você está
-- **Save automático** em NVS: sala, almas, chaves, salas visitadas, zona, som e Wi-Fi
+- **10 regiões** interligadas sem telas de fase: Cemitério, Túmulo Secreto, Bosque Secreto,
+  Salão das Velas, Biblioteca Morta, Praça das Velas, Poço das Almas, Santuário,
+  Antecâmara e Trono do Guardião
+- **Segredos**: um bosque escondido ao norte do Salão e uma **parede falsa** no Túmulo
+- **Portas trancadas** no caminho: a de pedra e a do silêncio pedem a chave certa
+- **Fantasma vagueando** por cada região — eles perseguem devagar quando você chega perto
+- **Mapa do mundo** (segurar A+B) com chamas restantes nas regiões já exploradas
+- **Save automático** em NVS: posição exata, direção, almas, chaves, regiões visitadas,
+  capítulo liberado, som e Wi-Fi (save da v0.1 migra mantendo almas e chaves)
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/mapa.png" alt="Minimapa da cripta dentro do jogo" width="100%"><br>
-      <sub><b>Minimapa no jogo</b> — salas visitadas e a chama onde você está</sub>
+      <img src="assets/mapa.png" alt="Mapa do mundo dentro do jogo" width="100%"><br>
+      <sub><b>Mapa no jogo</b> — o mundo inteiro, chamas, chaves e a Vela piscando</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/capitulos.png" alt="Tela de seleção de capítulos" width="100%"><br>
-      <sub><b>Seleção de capítulos</b> — os próximos destravam ao avançar</sub>
+      <sub><b>Seleção de capítulos</b> — atalho para cada zona já liberada</sub>
     </td>
   </tr>
 </table>
 
-### 🏰 As salas
+### 🏰 As regiões
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="assets/sala-entrada.png" alt="Entrada da Cripta" width="100%"><br>
-      <sub><b>1 · Entrada da Cripta</b></sub>
+      <img src="assets/regiao-cemiterio.png" alt="Cemitério, onde a Vela acorda" width="100%"><br>
+      <sub><b>Cemitério</b> — onde tudo começa</sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/gameplay.png" alt="Salão das Velas" width="100%"><br>
-      <sub><b>2 · Salão das Velas</b></sub>
+      <img src="assets/regiao-tumulo.png" alt="Túmulo Secreto, onde dorme a chave de pedra" width="100%"><br>
+      <sub><b>Túmulo Secreto</b> 🔑 chave de pedra</sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/sala-tumulo.png" alt="Túmulo Secreto, onde dorme a chave de pedra" width="100%"><br>
-      <sub><b>3 · Túmulo Secreto</b> 🔑</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="assets/sala-porta.png" alt="Porta de Pedra trancada" width="100%"><br>
-      <sub><b>4 · Porta de Pedra</b> 🔒</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="assets/sala-biblioteca.png" alt="Biblioteca Morta e o Bibliotecário" width="100%"><br>
-      <sub><b>6 · Biblioteca Morta</b></sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="assets/sala-poco.png" alt="Poço das Almas, com espinhos e fantasma" width="100%"><br>
-      <sub><b>7 · Poço das Almas</b></sub>
+      <img src="assets/regiao-bosque.png" alt="Bosque Secreto, ao norte do Salão" width="100%"><br>
+      <sub><b>Bosque Secreto</b> 🌲 segredo</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="assets/sala-santuario.png" alt="Santuário, onde está a chave do silêncio" width="100%"><br>
-      <sub><b>8 · Santuário</b> 🔑</sub>
+      <img src="assets/regiao-salao.png" alt="Salão das Velas e a Vela Anciã" width="100%"><br>
+      <sub><b>Salão das Velas</b> 👵</sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/sala-antecamara.png" alt="Antecâmara e o Ferreiro de Ossos" width="100%"><br>
-      <sub><b>9 · Antecâmara</b></sub>
+      <img src="assets/regiao-biblioteca.png" alt="Biblioteca Morta e o Bibliotecário" width="100%"><br>
+      <sub><b>Biblioteca Morta</b> 📚</sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/guardiao.png" alt="Trono do Guardião e o altar das almas" width="100%"><br>
-      <sub><b>10 · Trono do Guardião</b> 🕯️</sub>
+      <img src="assets/regiao-praca.png" alt="Praça das Velas" width="100%"><br>
+      <sub><b>Praça das Velas</b></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="assets/regiao-poco.png" alt="Poço das Almas, lago com ponte" width="100%"><br>
+      <sub><b>Poço das Almas</b> 🌉 ponte sobre o lago</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/regiao-santuario.png" alt="Santuário, onde está a chave do silêncio" width="100%"><br>
+      <sub><b>Santuário</b> 🔑 chave do silêncio</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/regiao-antecamara.png" alt="Antecâmara e o Ferreiro de Ossos" width="100%"><br>
+      <sub><b>Antecâmara</b> 🔨</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="assets/regiao-trono.png" alt="Trono do Guardião" width="100%"><br>
+      <sub><b>Trono do Guardião</b> 👑</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/gameplay.png" alt="Vela explorando a Praça das Velas" width="100%"><br>
+      <sub><b>Explorando</b> — câmera seguindo a Vela</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/guardiao.png" alt="Vela diante do Guardião e do altar" width="100%"><br>
+      <sub><b>O altar</b> 🕯️ leve 8+ almas</sub>
     </td>
   </tr>
 </table>
@@ -143,17 +164,17 @@ Não é fase linear: é uma cripta para explorar, voltar e fuçar segredos.
 ## 👻 Personagens
 
 <p align="center">
-  <img src="assets/personagens.png" alt="Ficha de personagens: Vela, Fantasma, Guardião, Vela Anciã, Bibliotecário e Ferreiro de Ossos" width="820">
+  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela nas direções, Fantasma, Guardião, Vela Anciã, Bibliotecário e Ferreiro de Ossos" width="820">
 </p>
 
 | Personagem | Quem é |
 |---|---|
-| 🕯️ **Vela** | A caveirinha protagonista, com a chaminha acesa sobre a cabeça |
-| 👑 **Guardião do Silêncio** | O fantasma coroado que apagou as almas e guarda o trono |
-| 👵 **Vela Anciã** | Morta amigável do Salão das Velas; sabe onde dorme a chave de pedra |
+| 🕯️ **Vela** | A caveirinha protagonista, animada nas 4 direções, com a chaminha acesa sobre a cabeça |
+| 👑 **Guardião do Silêncio** | O fantasma coroado que apagou as almas e guarda o altar do trono |
+| 👵 **Vela Anciã** | Espera no Salão das Velas; sabe onde dorme a chave de pedra |
 | 📚 **Bibliotecário** | Guarda a Biblioteca Morta e conhece o segredo do Santuário |
 | 🔨 **Ferreiro de Ossos** | Espera na Antecâmara e sabe do que o Guardião tem medo |
-| 👻 **Fantasmas famintos** | Patrulham as salas — pise neles para libertá-los |
+| 👻 **Fantasmas famintos** | Vagueiam pelas regiões e perseguem devagar — ataque com a chama (BtnA) para libertá-los |
 
 ## 🔑 Itens e segredos
 
@@ -161,33 +182,34 @@ Não é fase linear: é uma cripta para explorar, voltar e fuçar segredos.
   <img src="assets/itens.png" alt="Ficha de itens: chama da alma, chaves, porta trancada, altar e espinhos" width="820">
 </p>
 
-- **14 chamas das almas** escondidas pelas salas — algumas bem fora do caminho
-- **Chave de pedra** no Túmulo Secreto, **chave do silêncio** no Santuário
-- **Altar do trono**: leve **8+ almas** para acender o final
-- **Espinhos** e fantasmas custam vidas — você tem 3
+- **14 chamas das almas** escondidas pelo mundo — atrás de árvores, numa ilha do Poço,
+  depois da parede falsa...
+- **Chave de pedra** no Túmulo Secreto (noroeste), **chave do silêncio** no Santuário (nordeste)
+- **Placas** pelo caminho contam a história e apontam direções — chegue perto e aperte BtnA
+- **Altar do trono**: leve **8+ almas** e interaja para acender o final
+- **Espinhos** e fantasmas custam vidas — você tem 3, e renasce na entrada do capítulo
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
 ## 🎮 Controles — só 2 botões!
 
 <p align="center">
-  <img src="assets/menu.png" alt="Menu principal do CRYPTBOUND" width="480">
+  <img src="assets/menu.png" alt="Menu principal do CRYPTBOUND sobre o cemitério top-down" width="480">
 </p>
 
 | Ação | Como |
 |---|---|
-| 🚶 Andar | **Segurar BtnB** (a Vela anda na direção que olha) |
-| 🔄 Virar de direção | **Toque duplo no BtnB** |
-| 🦘 Pular / pulo duplo | **BtnA** (apertar de novo no ar) |
-| 👻 Derrotar fantasma | Pular **em cima** dele |
+| 🔄 Virar 90° | **Toque no BtnB** (gira no sentido horário; a setinha mostra a direção) |
+| 🚶 Andar | **Segurar BtnB** — a Vela anda na direção que olha |
+| 💬 Interagir | **BtnA** perto de NPC, placa ou altar |
+| 🔥 Atacar | **BtnA** com um fantasma na frente (golpe de chama) |
 | 🗺️ Abrir o mapa | **Segurar BtnA + BtnB** |
-| 💬 Avançar diálogo / confirmar | **BtnA** |
-| ↕️ Trocar opção no menu | **BtnB** |
+| ↕️ Trocar opção no menu | **BtnB** · confirmar com **BtnA** |
 
 ## 📱 Controle pelo celular (Wi-Fi)
 
 O jogo sobe a própria rede Wi-Fi **CRYPTBOUND-CTRL** com um portal cativo de controle —
-o celular vira um gamepad:
+o celular vira um gamepad, e aí a exploração fica ainda mais livre:
 
 <p align="center">
   <img src="assets/controle-celular.png" alt="Gamepad web do CRYPTBOUND no celular" width="640">
@@ -195,8 +217,9 @@ o celular vira um gamepad:
 
 1. No celular, conecte na rede **CRYPTBOUND-CTRL** (sem senha)
 2. A página do controle abre sozinha (se não abrir, acesse `http://192.168.4.1`)
-3. Use o **direcional** para mover a Vela, **A** para pular, **B** para andar na direção
-   que ela olha e **START/MAPA** para abrir o mapa da cripta
+3. Use o **direcional** para explorar em 8 direções (com diagonais), **A** para
+   interagir/atacar, **B** para andar na direção que a Vela olha e **START/MAPA**
+   para abrir o mapa do mundo
 
 É só controle: nenhum dado é coletado. E o jogo funciona **100% sem celular** — os botões
 físicos BtnA/BtnB fazem tudo. Dá pra ligar/desligar o Wi-Fi no menu
@@ -205,16 +228,16 @@ físicos BtnA/BtnB fazem tudo. Dá pra ligar/desligar o Wi-Fi no menu
 ## 🎵 Som
 
 Trilha original esparsa em ré menor tocando em loop no menu, nos capítulos, nas cutscenes e no
-mapa (com sub-oscilador), e efeitos sintetizados no jogo: pulo, pulo duplo, alma reacendida,
-chave, dano, fantasma libertado, porta e seleção de menu. Dá pra desligar no menu (**Som: OFF**).
+mapa (com sub-oscilador), e efeitos sintetizados no jogo: virar, alma reacendida, chave,
+ataque, dano, fantasma libertado, diálogo e seleção de menu. Dá pra desligar no menu (**Som: OFF**).
 
 ## 📚 Capítulos
 
-| Capítulo | Salas |
+| Capítulo | Regiões |
 |---|---|
-| **1 · O Despertar** | Entrada da Cripta, Salão das Velas, Túmulo Secreto e a Porta de Pedra |
-| **2 · Corredor das Velas** | Corredor das Velas, Biblioteca Morta, Poço das Almas e o Santuário |
-| **3 · O Guardião** | Antecâmara e o Trono do Guardião |
+| **1 · O Despertar** | Cemitério, Túmulo Secreto, Bosque Secreto e Salão das Velas |
+| **2 · Além da Porta de Pedra** | Praça das Velas, Biblioteca Morta, Poço das Almas e Santuário |
+| **3 · O Guardião** | Antecâmara e Trono do Guardião |
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
@@ -241,10 +264,10 @@ O CI do GitHub compila o jogo a cada push para pegar quebras sem precisar do apa
 ```
 cryptbound/
 ├── cryptbound/
-│   └── cryptbound.ino    o jogo inteiro (história, mapa, salas, som, arte, portal)
-├── assets/               banner, divisor, screenshots, fichas e GIF do README
+│   └── cryptbound.ino    o jogo inteiro (mundo aberto top-down, história, som, arte, portal)
+├── assets/               banner, divisor, screenshots das regiões, fichas e GIF do README
 ├── scripts/
-│   └── gen_media.py      renderiza as imagens a partir do desenho do jogo
+│   └── gen_media.py      renderiza as imagens lendo o mapa do firmware
 ├── docs/
 │   └── PLANO.md          plano de evolução diária
 └── .github/workflows/    CI de compilação (arduino-cli + M5Unified)
@@ -252,14 +275,14 @@ cryptbound/
 
 ## 🗺️ Roadmap
 
-Veja [docs/PLANO.md](docs/PLANO.md) — o jogo evolui um pouco todo dia: novas salas,
+Veja [docs/PLANO.md](docs/PLANO.md) — o jogo evolui um pouco todo dia: novas regiões,
 chefe com padrões de ataque, itens, conquistas e mais história.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
 ## 📄 Licença
 
-MIT. História, personagens, mapa, música e arte são originais deste projeto.
+MIT. História, personagens, mundo, música e arte são originais deste projeto.
 
 <p align="center">
   <i>🕯️ Reacenda cada chama. Uma por uma. 💀</i>
