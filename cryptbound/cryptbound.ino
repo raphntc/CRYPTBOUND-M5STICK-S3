@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.3.1)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.3.2)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -20,8 +20,12 @@
 //    Segurar A+B ........ abrir o mapa do mundo
 //    Nos dialogos ....... BtnA avanca
 //  Controle pelo celular (AP CRYPTBOUND-CTRL, portal cativo):
-//    direcional move em 8 direcoes, A interage/ataca,
-//    B anda na direcao que olha, START abre o mapa.
+//    pagina em formato de controle retro personalizado
+//    (carcaca de portatil antigo, LCD com caveirinha, cruz
+//    classica, A/B redondos, SELECT/START em pilula);
+//    direcional move em 8 direcoes (diagonais nos cantos),
+//    A interage/ataca, B anda, START abre o mapa,
+//    SELECT liga/desliga a vibracao do toque.
 //    Sem celular/Wi-Fi, os botoes fisicos fazem tudo.
 //    No menu, "Como jogar" mostra o passo a passo na tela
 //    (e ligar o WiFi controle abre essa ajuda automaticamente).
@@ -288,7 +292,8 @@ static Ghost ghosts[MAX_GHOST];
 static Particle parts[MAX_PART];
 
 // ---------- Controle pelo celular (AP + portal cativo) ----------
-// O jogo sobe a rede CRYPTBOUND-CTRL e serve um gamepad web.
+// O jogo sobe a rede CRYPTBOUND-CTRL e serve um gamepad web retro personalizado
+// (carcaca de portatil antigo da cripta, tela LCD decorativa).
 // Nenhum dado e coletado: a pagina so envia botoes apertados.
 // Sem celular/Wi-Fi, os botoes fisicos funcionam igual.
 static DNSServer dnsServer;
@@ -304,47 +309,138 @@ static bool inUp=false, inDown=false, inStart=false;
 
 static const char GAMEPAD_HTML[] PROGMEM = R"HTML(
 <!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>CRYPTBOUND - Controle</title><style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-body{margin:0;background:#070808;color:#e2dac4;font-family:monospace;
-display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:14px}
-h1{font-size:26px;letter-spacing:3px;margin:6px 0 0}
-p{color:#69a8b0;margin:2px 0 14px;font-size:13px}
-.pad{display:flex;justify-content:space-between;width:100%;max-width:560px;flex:1;align-items:center}
-.dpad{display:grid;grid-template-columns:64px 64px 64px;grid-template-rows:64px 64px 64px;gap:6px}
-.btn{background:#1c1e1e;border:2px solid #69a8b0;border-radius:16px;color:#e2dac4;
-font-size:24px;display:flex;align-items:center;justify-content:center;touch-action:none}
-.btn.on{background:#5c1218;border-color:#e62a24}
-.ab{display:flex;gap:16px;align-items:center}
-.round{width:84px;height:84px;border-radius:50%;font-size:30px;font-weight:bold}
-#a{border-color:#f2a63e}#b{border-color:#69a8b0;margin-top:44px}
-#start{margin-top:14px;padding:12px 34px;font-size:16px}
-small{color:#7e7e76;margin-top:10px}
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>CRYPTBOUND - Controle Retro</title><style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{height:100%}
+body{margin:0;padding:10px;display:flex;align-items:center;justify-content:center;
+background:radial-gradient(600px 300px at 50% -60px,#2a2118,#070808 60%),#070808;
+color:#e2dac4;font-family:"Courier New",ui-monospace,monospace;overflow:hidden;touch-action:none}
+/* ===== carcaca do portatil antigo (pedra/osso da cripta) ===== */
+.console{position:relative;width:min(940px,100%);max-height:100%;overflow:auto;scrollbar-width:none;
+background:linear-gradient(160deg,#3a3c38,#242622 55%,#191b19);
+border:3px solid #0c0d0c;border-radius:26px 26px 64px 26px;padding:16px 22px 14px;
+box-shadow:inset 0 2px 0 #5a5c54,inset 0 -6px 14px #000c,0 18px 44px #000d}
+.console::-webkit-scrollbar{display:none}
+.screw{position:absolute;width:13px;height:13px;border-radius:50%;
+background:radial-gradient(circle at 35% 30%,#9a9c92,#3c3e3a 70%);box-shadow:inset 0 0 3px #000}
+.screw:after{content:"";position:absolute;left:1px;right:1px;top:5px;height:2px;background:#141514;transform:rotate(38deg)}
+.s1{top:9px;left:10px}.s2{top:9px;right:10px}.s3{bottom:9px;left:10px}.s4{bottom:22px;right:12px}
+.top{display:flex;align-items:center;gap:10px;margin:2px 14px 10px}
+.led{width:10px;height:10px;border-radius:50%;background:#e62a24;box-shadow:0 0 9px #e62a24}
+.led.amber{background:#f2a63e;box-shadow:0 0 9px #f2a63e;animation:blink 2.2s steps(2) infinite}
+@keyframes blink{50%{opacity:.35}}
+.top span{font-size:11px;letter-spacing:2px;color:#a9a695}
+.top b{margin-left:auto;font-size:12px;letter-spacing:3px;color:#e2dac4;text-shadow:2px 2px 0 #000}
+/* ===== tela LCD decorativa ===== */
+.bezel{margin:0 auto;width:min(560px,92%);background:linear-gradient(#101211,#050606);
+border:3px solid #000;border-radius:16px 16px 34px 16px;padding:12px 14px 9px;
+box-shadow:inset 0 0 0 2px #2e302c,0 3px 0 #45473f}
+.lcd{position:relative;text-align:center;padding:10px 6px 8px;overflow:hidden;
+background:radial-gradient(320px 130px at 50% 0,#1d2b26,#0a1512 70%);
+border:2px solid #000;box-shadow:inset 0 0 26px #000}
+.lcd:after{content:"";position:absolute;inset:0;pointer-events:none;
+background:repeating-linear-gradient(0deg,#0000 0 3px,#0005 3px 4px)}
+.lcd h1{margin:0;font-size:clamp(24px,6vw,38px);letter-spacing:5px;color:#f2a63e;
+text-shadow:3px 3px 0 #5c1218,0 0 14px #f2a63e66}
+.lcd p{margin:3px 0 0;font-size:11px;letter-spacing:2px;color:#9fd8c9}
+#status{margin-top:7px;font-size:12px;letter-spacing:1px;color:#e2dac4;min-height:15px}
+.flames{display:flex;justify-content:center;gap:26px;margin-bottom:2px}
+.flame{width:11px;height:17px;background:radial-gradient(circle at 50% 78%,#fff3c4,#f2a63e 55%,#c33d12);
+border-radius:50% 50% 50% 50%/62% 62% 38% 38%;transform-origin:50% 100%;
+animation:flick .55s steps(3) infinite alternate;box-shadow:0 0 16px #f2a63e99}
+@keyframes flick{from{transform:scaleY(1) rotate(-3deg)}to{transform:scaleY(1.18) rotate(3deg)}}
+.bezel small{display:block;text-align:center;margin-top:7px;font-size:10px;letter-spacing:3px;color:#7e7e76}
+/* ===== deck: dpad | pilulas | A/B ===== */
+.deck{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;padding:0 6px}
+.dpad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);
+filter:drop-shadow(0 6px 5px #000a)}
+.btn{cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center}
+.arm{background:linear-gradient(145deg,#2e302e,#141514);color:#cfc8ae;font-size:21px;
+box-shadow:inset 0 2px 0 #4c4e48,inset 0 -4px 6px #000}
+.arm.up{border-radius:10px 10px 0 0}.arm.down{border-radius:0 0 10px 10px}
+.arm.left{border-radius:10px 0 0 10px}.arm.right{border-radius:0 10px 10px 0}
+.pivot{background:radial-gradient(circle at 50% 50%,#33352f 0 34%,#171817 36%)}
+.diag{color:#56584e;font-size:13px}
+.arm.on,.diag.on{background:#5c1218;color:#fff;box-shadow:inset 0 3px 9px #000}
+.mid{display:flex;flex-direction:column;align-items:center;gap:14px}
+.pills{display:flex;gap:20px;transform:rotate(-14deg)}
+.pillwrap{text-align:center}
+.pill{width:74px;height:24px;border-radius:99px;background:linear-gradient(#4a4c46,#22241f);
+border:2px solid #0c0d0c;box-shadow:0 4px 0 #000,inset 0 1px 0 #77796e}
+.pill.on{transform:translateY(3px);box-shadow:0 1px 0 #000;background:#5c1218}
+.pillwrap label{display:block;margin-top:5px;font-size:10px;letter-spacing:2px;color:#a9a695}
+.slits{display:flex;gap:7px;transform:rotate(-24deg);margin-top:6px}
+.slits i{width:7px;height:52px;border-radius:99px;background:#0d0e0d;box-shadow:inset 0 2px 3px #000,0 1px 0 #4c4e48}
+.ab{display:flex;gap:18px;transform:rotate(-16deg);padding-right:8px}
+.roundwrap{text-align:center}
+.round{width:82px;height:82px;border-radius:50%;font-size:30px;font-weight:bold;color:#fff3df;
+border:3px solid #0c0d0c;text-shadow:2px 2px 0 #0008}
+#a{background:radial-gradient(circle at 34% 28%,#e0654a,#8f1d1d 62%,#5c1218);
+box-shadow:0 7px 0 #2b0608,inset 0 3px 5px #fff7}
+#b{background:radial-gradient(circle at 34% 28%,#ffc46b,#c47a1e 62%,#7a4a0d);
+box-shadow:0 7px 0 #33200a,inset 0 3px 5px #fff7;margin-top:34px}
+.round.on{transform:translateY(6px);box-shadow:0 1px 0 #000,inset 0 4px 10px #000a;filter:brightness(1.35)}
+.roundwrap label{display:block;margin-top:6px;font-size:10px;letter-spacing:2px;color:#a9a695}
+.foot{margin-top:10px;text-align:center;font-size:11px;letter-spacing:1px;color:#8b8d80}
+@media (orientation:landscape) and (max-height:520px){
+ .console{padding:8px 18px}.bezel{width:min(430px,58%)}.lcd{padding:5px}.lcd h1{font-size:23px}
+ .flames{display:none}.deck{margin-top:6px}.dpad{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px)}
+ .round{width:70px;height:70px}.foot{display:none}.top{margin-bottom:5px}}
+@media (max-width:560px){.dpad{grid-template-columns:repeat(3,50px);grid-template-rows:repeat(3,50px)}
+ .round{width:68px;height:68px}.pill{width:60px}.console{padding:14px 12px}}
 </style></head><body>
-<h1>CRYPTBOUND</h1><p>Souls of the Hollow Crypt - controle</p>
-<div class="pad">
+<div class="console">
+<i class="screw s1"></i><i class="screw s2"></i><i class="screw s3"></i><i class="screw s4"></i>
+<div class="top"><i class="led"></i><span>POWER</span><i class="led amber"></i><span>LINK</span><b>CRYPTBOUND</b></div>
+<div class="bezel"><div class="lcd">
+<div class="flames"><i class="flame"></i>
+<svg width="54" height="46" viewBox="0 0 54 46" aria-hidden="true"><ellipse cx="27" cy="19" rx="19" ry="17" fill="#e2dac4"/><rect x="17" y="31" width="20" height="10" fill="#e2dac4"/><circle cx="20" cy="19" r="5.5" fill="#050607"/><circle cx="34" cy="19" r="5.5" fill="#050607"/><circle cx="20" cy="19" r="2" fill="#e62a24"/><circle cx="34" cy="19" r="2" fill="#e62a24"/><path d="M27 25 l-3 6 h6 z" fill="#050607"/><path d="M21 36 v5 M27 36 v5 M33 36 v5" stroke="#050607" stroke-width="2"/></svg>
+<i class="flame"></i></div>
+<h1>CRYPTBOUND</h1><p>SOULS OF THE HOLLOW CRYPT</p>
+<div id="status">CONECTADO - CRYPTBOUND-CTRL</div>
+</div><small>DOT MATRIX WITH CANDLELIGHT</small></div>
+<div class="deck">
 <div class="dpad">
-<div></div><div class="btn" data-b="up">&#9650;</div><div></div>
-<div class="btn" data-b="left">&#9664;</div><div></div><div class="btn" data-b="right">&#9654;</div>
-<div></div><div class="btn" data-b="down">&#9660;</div><div></div>
+<div class="btn diag" data-b="up,left">&#8598;</div><div class="btn arm up" data-b="up">&#9650;</div><div class="btn diag" data-b="up,right">&#8599;</div>
+<div class="btn arm left" data-b="left">&#9664;</div><div class="pivot"></div><div class="btn arm right" data-b="right">&#9654;</div>
+<div class="btn diag" data-b="down,left">&#8601;</div><div class="btn arm down" data-b="down">&#9660;</div><div class="btn diag" data-b="down,right">&#8600;</div>
 </div>
-<div class="ab"><div class="btn round" id="b" data-b="b">B</div>
-<div class="btn round" id="a" data-b="a">A</div></div>
+<div class="mid">
+<div class="pills">
+<div class="pillwrap"><div class="btn pill" id="select"></div><label>SELECT</label></div>
+<div class="pillwrap"><div class="btn pill" data-b="start"></div><label>START</label></div>
 </div>
-<div class="btn" id="start" data-b="start">START / MAPA</div>
-<small>direcional explora - A interage/ataca - B anda</small>
+<div class="slits"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+</div>
+<div class="ab">
+<div class="roundwrap"><div class="btn round" id="b" data-b="b">B</div><label>ANDAR</label></div>
+<div class="roundwrap"><div class="btn round" id="a" data-b="a">A</div><label>ACAO</label></div>
+</div>
+</div>
+<div class="foot">direcional explora (diagonais nos cantos) - A interage/ataca - B anda - START mapa - SELECT vibracao</div>
+</div>
 <script>
+var vib=true,st=document.getElementById('status');
+var names={up:'CIMA',down:'BAIXO',left:'ESQUERDA',right:'DIREITA',a:'A - ACAO',b:'B - ANDAR',start:'START - MAPA'};
 function send(b,s){fetch('/input?b='+b+'&s='+s).catch(function(){});}
-document.querySelectorAll('.btn').forEach(function(el){
- var b=el.dataset.b;
- function on(e){e.preventDefault();el.classList.add('on');send(b,1);}
- function off(e){e.preventDefault();el.classList.remove('on');send(b,0);}
- el.addEventListener('touchstart',on,{passive:false});
- el.addEventListener('touchend',off);el.addEventListener('touchcancel',off);
- el.addEventListener('mousedown',on);el.addEventListener('mouseup',off);
- el.addEventListener('mouseleave',off);
+function buzz(){if(vib&&navigator.vibrate)navigator.vibrate(14);}
+document.querySelectorAll('[data-b]').forEach(function(el){
+ var bs=el.dataset.b.split(','),down=false;
+ function on(e){e.preventDefault();if(down)return;down=true;el.classList.add('on');buzz();
+  bs.forEach(function(b){send(b,1);});
+  st.textContent=bs.map(function(b){return names[b];}).join(' + ');}
+ function off(e){if(e)e.preventDefault();if(!down)return;down=false;el.classList.remove('on');
+  bs.forEach(function(b){send(b,0);});}
+ el.addEventListener('pointerdown',on);
+ el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);
+ el.addEventListener('pointerleave',off);el.addEventListener('contextmenu',function(e){e.preventDefault();});
 });
+var sel=document.getElementById('select');
+sel.addEventListener('pointerdown',function(e){e.preventDefault();sel.classList.add('on');
+ vib=!vib;st.textContent='VIBRACAO '+(vib?'LIGADA':'DESLIGADA');buzz();});
+['pointerup','pointercancel','pointerleave'].forEach(function(t){
+ sel.addEventListener(t,function(){sel.classList.remove('on');});});
 </script></body></html>)HTML";
 
 static void handleInput() {
