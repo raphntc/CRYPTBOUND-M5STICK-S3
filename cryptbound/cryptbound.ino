@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.2.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.2.1)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -73,29 +73,29 @@ static const float WALK_V = 1.55f;
 
 #define RGB565(r, g, b) \
   ((uint16_t)(((r) & 0xF8) << 8 | ((g) & 0xFC) << 3 | ((b) >> 3)))
-static const uint16_t C_BLACK  = RGB565(8, 6, 14);
-static const uint16_t C_BONE   = RGB565(232, 224, 205);
-static const uint16_t C_BONE_D = RGB565(150, 140, 125);
-static const uint16_t C_BLOOD  = RGB565(178, 24, 32);
-static const uint16_t C_EYE    = RGB565(255, 60, 48);
-static const uint16_t C_FLAME  = RGB565(120, 220, 255);
-static const uint16_t C_FLAME2 = RGB565(255, 190, 80);
-static const uint16_t C_GHOST  = RGB565(170, 200, 230);
-static const uint16_t C_MUTED  = RGB565(140, 128, 150);
-static const uint16_t C_GOLD   = RGB565(240, 200, 90);
-static const uint16_t C_CLOAK  = RGB565(52, 34, 82);
-static const uint16_t C_GRASS  = RGB565(34, 52, 44);
-static const uint16_t C_GRASS2 = RGB565(28, 44, 38);
-static const uint16_t C_FLOOR  = RGB565(52, 42, 68);
-static const uint16_t C_FLOOR2 = RGB565(46, 37, 60);
-static const uint16_t C_PATH   = RGB565(96, 78, 66);
-static const uint16_t C_WALL   = RGB565(72, 58, 96);
-static const uint16_t C_WALL_D = RGB565(40, 30, 58);
-static const uint16_t C_WATER  = RGB565(24, 52, 96);
-static const uint16_t C_WATER2 = RGB565(36, 76, 128);
-static const uint16_t C_TREE   = RGB565(26, 70, 52);
-static const uint16_t C_TREE2  = RGB565(36, 92, 64);
-static const uint16_t C_TRUNK  = RGB565(74, 50, 36);
+static const uint16_t C_BLACK  = RGB565(5, 6, 7);
+static const uint16_t C_BONE   = RGB565(226, 218, 196);
+static const uint16_t C_BONE_D = RGB565(132, 128, 116);
+static const uint16_t C_BLOOD  = RGB565(128, 18, 24);
+static const uint16_t C_EYE    = RGB565(230, 42, 36);
+static const uint16_t C_FLAME  = RGB565(105, 168, 176);
+static const uint16_t C_FLAME2 = RGB565(242, 166, 62);
+static const uint16_t C_GHOST  = RGB565(128, 146, 152);
+static const uint16_t C_MUTED  = RGB565(126, 126, 118);
+static const uint16_t C_GOLD   = RGB565(198, 154, 66);
+static const uint16_t C_CLOAK  = RGB565(23, 28, 27);
+static const uint16_t C_GRASS  = RGB565(24, 37, 29);
+static const uint16_t C_GRASS2 = RGB565(21, 34, 27);
+static const uint16_t C_FLOOR  = RGB565(31, 32, 35);
+static const uint16_t C_FLOOR2 = RGB565(28, 29, 32);
+static const uint16_t C_PATH   = RGB565(54, 46, 39);
+static const uint16_t C_WALL   = RGB565(49, 51, 55);
+static const uint16_t C_WALL_D = RGB565(18, 19, 22);
+static const uint16_t C_WATER  = RGB565(10, 25, 35);
+static const uint16_t C_WATER2 = RGB565(24, 52, 62);
+static const uint16_t C_TREE   = RGB565(17, 33, 26);
+static const uint16_t C_TREE2  = RGB565(27, 47, 35);
+static const uint16_t C_TRUNK  = RGB565(46, 35, 28);
 
 // ---------- O mundo (64x40 tiles, continuo, sem fases) ----------
 //  # parede   . piso da cripta   , grama do cemiterio   + caminho
@@ -292,20 +292,20 @@ static const char GAMEPAD_HTML[] PROGMEM = R"HTML(
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>CRYPTBOUND - Controle</title><style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
-body{margin:0;background:#100c22;color:#e8e0cd;font-family:monospace;
+body{margin:0;background:#070808;color:#e2dac4;font-family:monospace;
 display:flex;flex-direction:column;align-items:center;min-height:100vh;padding:14px}
 h1{font-size:26px;letter-spacing:3px;margin:6px 0 0}
-p{color:#78dcff;margin:2px 0 14px;font-size:13px}
+p{color:#69a8b0;margin:2px 0 14px;font-size:13px}
 .pad{display:flex;justify-content:space-between;width:100%;max-width:560px;flex:1;align-items:center}
 .dpad{display:grid;grid-template-columns:64px 64px 64px;grid-template-rows:64px 64px 64px;gap:6px}
-.btn{background:#342842;border:2px solid #78dcff;border-radius:16px;color:#e8e0cd;
+.btn{background:#1c1e1e;border:2px solid #69a8b0;border-radius:16px;color:#e2dac4;
 font-size:24px;display:flex;align-items:center;justify-content:center;touch-action:none}
-.btn.on{background:#6e1e28;border-color:#ff3c30}
+.btn.on{background:#5c1218;border-color:#e62a24}
 .ab{display:flex;gap:16px;align-items:center}
 .round{width:84px;height:84px;border-radius:50%;font-size:30px;font-weight:bold}
-#a{border-color:#ffbe50}#b{border-color:#78dcff;margin-top:44px}
+#a{border-color:#f2a63e}#b{border-color:#69a8b0;margin-top:44px}
 #start{margin-top:14px;padding:12px 34px;font-size:16px}
-small{color:#8c8096;margin-top:10px}
+small{color:#7e7e76;margin-top:10px}
 </style></head><body>
 <h1>CRYPTBOUND</h1><p>Souls of the Hollow Crypt - controle</p>
 <div class="pad">
@@ -568,97 +568,156 @@ static void drawTile(int tx, int ty, int sx, int sy) {
   char c = tileAt(tx, ty);
   uint16_t h = hash2(tx, ty);
   bool alt = ((tx + ty) & 1) != 0;
-  // chao base
+  // chao base: pedra carvao / musgo morto, quase sem cor
   uint16_t base = (c == ',' || c == 'A' || c == 't')
       ? (alt ? C_GRASS : C_GRASS2)
       : (alt ? C_FLOOR : C_FLOOR2);
   if (c == '+') base = C_PATH;
-  if (c == '~') base = alt ? C_WATER : RGB565(20, 44, 84);
+  if (c == '~') base = alt ? C_WATER : RGB565(8, 20, 30);
   M5.Display.fillRect(sx, sy, TILE, TILE, base);
+  // textura do chao: rejunte de pedra, manchas e graos (hash = estavel)
+  if (c == '.' || c == 'C' || c == 'P' || c == 'B' || c == '^' ||
+      c == 'o' || c == '@') {
+    M5.Display.drawFastHLine(sx, sy + 15, TILE, RGB565(14, 15, 17));
+    M5.Display.drawFastVLine(sx + (alt ? 7 : 15), sy, TILE,
+                             RGB565(20, 21, 24));
+    if (h % 4 == 0)
+      M5.Display.fillRect(sx + 2 + (h >> 3) % 10, sy + 3 + (h >> 6) % 9,
+                          3, 2, RGB565(38, 39, 42));
+    if (h % 7 == 0)  // musgo morto entre as pedras
+      M5.Display.drawFastHLine(sx + 2 + (h >> 5) % 9, sy + 13, 4,
+                               RGB565(24, 38, 29));
+  }
+  if (c == ',' || c == 'A' || c == 't') {
+    if (h % 3 == 0)  // terra revirada
+      M5.Display.fillEllipse(sx + 4 + (h >> 3) % 8, sy + 5 + (h >> 6) % 8,
+                             3, 1, RGB565(34, 28, 22));
+    if (h % 9 == 0)  // pedrinha / osso esquecido
+      M5.Display.drawFastHLine(sx + 3 + (h >> 4) % 9, sy + 11, 3, C_BONE_D);
+  }
   switch (c) {
-    case ',':  // tufos de grama
+    case ',':  // tufos secos e galhos caidos
       if (h % 3 == 0) {
         int gx = sx + 3 + (h % 9), gy = sy + 5 + (h >> 4) % 8;
         M5.Display.drawFastVLine(gx, gy, 4, C_TREE2);
         M5.Display.drawFastVLine(gx + 3, gy + 1, 3, C_TREE2);
+        M5.Display.drawPixel(gx + 1, gy - 1, RGB565(52, 58, 40));
+      }
+      if (h % 11 == 0)
+        M5.Display.drawLine(sx + 2, sy + 13, sx + 9, sy + 10, C_TRUNK);
+      break;
+    case '.':  // rachaduras na pedra
+      if (h % 5 == 0) {
+        M5.Display.drawLine(sx + 3, sy + 11, sx + 8, sy + 7, C_WALL_D);
+        M5.Display.drawLine(sx + 8, sy + 7, sx + 11, sy + 9, C_WALL_D);
       }
       break;
-    case '.':  // rachadura ocasional no piso
-      if (h % 5 == 0)
-        M5.Display.drawLine(sx + 3, sy + 11, sx + 8, sy + 7, C_WALL_D);
-      break;
-    case '+':  // pedrinhas do caminho
+    case '+':  // caminho de terra escura com pedrinhas
+      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(44, 38, 32));
+      M5.Display.drawFastHLine(sx, sy + 15, TILE, RGB565(44, 38, 32));
       M5.Display.fillCircle(sx + 4 + (h % 8), sy + 4 + (h >> 3) % 8, 1,
-                            RGB565(122, 102, 86));
+                            RGB565(88, 78, 66));
+      if (h % 4 == 0)
+        M5.Display.fillCircle(sx + 3 + (h >> 5) % 10, sy + 10, 1,
+                              RGB565(40, 34, 28));
       break;
-    case '=':  // ponte de madeira sobre o poco
-      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(104, 74, 48));
-      M5.Display.drawFastHLine(sx, sy + 3, TILE, RGB565(74, 50, 32));
-      M5.Display.drawFastHLine(sx, sy + 11, TILE, RGB565(74, 50, 32));
+    case '=':  // ponte de madeira apodrecida sobre o poco
+      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(72, 54, 38));
+      M5.Display.drawFastHLine(sx, sy + 3, TILE, RGB565(45, 34, 26));
+      M5.Display.drawFastHLine(sx, sy + 11, TILE, RGB565(45, 34, 26));
+      M5.Display.drawFastVLine(sx + (alt ? 5 : 11), sy, TILE,
+                               RGB565(52, 40, 30));
+      M5.Display.drawPixel(sx + 2 + (h % 11), sy + 7, RGB565(30, 38, 28));
       break;
-    case '~': {  // ondinhas animadas
+    case '~': {  // agua negra, reflexo frio e lento
       int ph = (millis() / 420 + tx + ty) % 2;
       M5.Display.drawFastHLine(sx + 2 + ph * 3, sy + 5, 6, C_WATER2);
       M5.Display.drawFastHLine(sx + 7 - ph * 3, sy + 11, 6, C_WATER2);
+      if (h % 6 == 0)
+        M5.Display.drawPixel(sx + 4 + (h >> 3) % 8, sy + 8,
+                             RGB565(70, 96, 102));
       break;
     }
-    case '#': case 'f':  // parede (a falsa parece igual: segredo!)
+    case '#': case 'f':  // parede de pedra (a falsa parece igual: segredo!)
       M5.Display.fillRect(sx, sy, TILE, TILE, C_WALL_D);
       M5.Display.fillRect(sx, sy, TILE, 11, C_WALL);
       M5.Display.drawFastHLine(sx, sy + 5, TILE, C_WALL_D);
       M5.Display.drawFastVLine(sx + (alt ? 4 : 11), sy, 5, C_WALL_D);
       M5.Display.drawFastVLine(sx + (alt ? 11 : 4), sy + 6, 5, C_WALL_D);
-      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(104, 86, 132));
+      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
+      M5.Display.drawFastHLine(sx, sy + 14, TILE, RGB565(10, 11, 12));
+      if (h % 4 == 0)  // musgo escorrendo / rachadura
+        M5.Display.drawFastVLine(sx + 2 + (h >> 3) % 11, sy + 2, 6,
+                                 RGB565(24, 38, 29));
+      if (h % 8 == 0)
+        M5.Display.drawLine(sx + 3, sy + 9, sx + 7, sy + 5, RGB565(24, 25, 28));
       break;
-    case 'A':  // arvore morta do cemiterio
-      M5.Display.fillRect(sx + 7, sy + 10, 3, 6, C_TRUNK);
+    case 'A':  // arvore morta: copa negra e galhos secos
+      M5.Display.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(8, 13, 10));
+      M5.Display.fillRect(sx + 7, sy + 9, 3, 7, C_TRUNK);
+      M5.Display.drawLine(sx + 8, sy + 13, sx + 3, sy + 15, C_TRUNK);
+      M5.Display.drawLine(sx + 9, sy + 13, sx + 14, sy + 15, C_TRUNK);
       M5.Display.fillCircle(sx + 8, sy + 7, 7, C_TREE);
       M5.Display.fillCircle(sx + 5, sy + 5, 4, C_TREE2);
       M5.Display.fillCircle(sx + 11, sy + 9, 4, C_TREE2);
+      M5.Display.drawLine(sx + 8, sy + 8, sx + 2, sy + 1, RGB565(30, 24, 20));
+      M5.Display.drawLine(sx + 8, sy + 7, sx + 14, sy + 2, RGB565(30, 24, 20));
+      M5.Display.drawLine(sx + 8, sy + 6, sx + 9, sy, RGB565(30, 24, 20));
       if (h % 4 == 0) M5.Display.drawPixel(sx + 10, sy + 4, C_BLOOD);
       break;
-    case 't':  // tumulo
-      M5.Display.fillEllipse(sx + 8, sy + 13, 6, 2, RGB565(20, 32, 28));
+    case 't':  // tumulo de pedra gasta, com musgo e rachadura
+      M5.Display.fillEllipse(sx + 8, sy + 13, 6, 2, RGB565(10, 17, 14));
       M5.Display.fillRoundRect(sx + 3, sy + 2, 10, 12, 4,
-                               RGB565(120, 114, 130));
+                               RGB565(94, 98, 96));
+      M5.Display.fillRect(sx + 10, sy + 3, 3, 10, RGB565(66, 70, 68));
       M5.Display.drawFastVLine(sx + 8, sy + 5, 6, C_WALL_D);
       M5.Display.drawFastHLine(sx + 6, sy + 7, 5, C_WALL_D);
+      M5.Display.drawLine(sx + 4, sy + 12, sx + 7, sy + 9, RGB565(52, 56, 54));
+      M5.Display.drawFastHLine(sx + 3, sy + 13, 5, RGB565(24, 38, 29));
       break;
-    case 'B':  // estante da biblioteca
-      M5.Display.fillRect(sx + 1, sy + 1, 14, 14, RGB565(74, 50, 34));
+    case 'B':  // estante escura da biblioteca
+      M5.Display.fillRect(sx + 1, sy + 1, 14, 14, RGB565(48, 36, 28));
+      M5.Display.drawFastHLine(sx + 1, sy + 8, 14, RGB565(28, 21, 17));
       for (int i = 0; i < 4; i++) {
         static const uint16_t bookCol[4] = {
-          RGB565(150, 50, 50), RGB565(50, 90, 140),
-          RGB565(60, 130, 80), RGB565(190, 150, 70)};
+          RGB565(96, 34, 34), RGB565(38, 58, 72),
+          RGB565(42, 78, 54), RGB565(128, 98, 52)};
         M5.Display.fillRect(sx + 3 + i * 3, sy + 3, 2, 5, bookCol[(h + i) % 4]);
         M5.Display.fillRect(sx + 3 + i * 3, sy + 9, 2, 5,
                             bookCol[(h + i + 2) % 4]);
       }
       break;
-    case 'C': {  // vela acesa
-      M5.Display.fillEllipse(sx + 8, sy + 12, 5, 2, RGB565(30, 24, 44));
-      M5.Display.fillRect(sx + 6, sy + 7, 4, 6, C_BONE);
+    case 'C': {  // vela: halo ambar e o unico calor do cenario
       int fl = (millis() / 130 + tx * 3 + ty) % 2;
+      M5.Display.fillEllipse(sx + 8, sy + 9, 7 + fl, 5, RGB565(52, 38, 18));
+      M5.Display.fillEllipse(sx + 8, sy + 9, 4, 3, RGB565(84, 58, 24));
+      M5.Display.fillRect(sx + 6, sy + 7, 4, 6, C_BONE);
+      M5.Display.fillRect(sx + 9, sy + 8, 1, 5, C_BONE_D);
       M5.Display.fillTriangle(sx + 6, sy + 7, sx + 10, sy + 7,
                               sx + 8, sy + 1 - fl, C_FLAME2);
       M5.Display.fillCircle(sx + 8, sy + 5, 1, C_BONE);
       break;
     }
-    case 'P':  // pilar da antecamara/trono
+    case 'P':  // pilar de pedra rachado
       M5.Display.fillEllipse(sx + 8, sy + 14, 6, 2, C_WALL_D);
-      M5.Display.fillRect(sx + 4, sy + 2, 8, 12, RGB565(104, 92, 128));
+      M5.Display.fillRect(sx + 4, sy + 2, 8, 12, RGB565(72, 76, 74));
+      M5.Display.fillRect(sx + 9, sy + 2, 3, 12, RGB565(48, 51, 50));
       M5.Display.fillRect(sx + 3, sy + 1, 10, 3, C_BONE_D);
       M5.Display.fillRect(sx + 3, sy + 12, 10, 3, C_BONE_D);
+      M5.Display.drawLine(sx + 6, sy + 5, sx + 8, sy + 9, RGB565(40, 43, 42));
       break;
-    case '^':  // espinhos
+    case '^':  // espinhos de osso
+      M5.Display.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(12, 13, 14));
       for (int i = 0; i < 3; i++)
         M5.Display.fillTriangle(sx + 1 + i * 5, sy + 14, sx + 6 + i * 5,
                                 sy + 14, sx + 3 + i * 5, sy + 4, C_BONE_D);
       break;
-    case 'o':  // arco aberto
+    case 'o':  // arco aberto de pedra
       M5.Display.fillRect(sx, sy, 3, TILE, C_WALL);
       M5.Display.fillRect(sx + 13, sy, 3, TILE, C_WALL);
       M5.Display.fillRect(sx, sy, TILE, 3, C_WALL);
+      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
+      M5.Display.drawFastVLine(sx + 2, sy + 4, 8, RGB565(24, 38, 29));
       break;
     case 'D': case 'E': {  // portas trancadas (abrem com a chave)
       bool open = !tileSolid(c);
@@ -666,7 +725,9 @@ static void drawTile(int tx, int ty, int sx, int sy) {
       if (open) {
         M5.Display.fillRect(sx + 3, sy, 10, TILE, C_FLOOR2);
       } else {
-        M5.Display.fillRect(sx + 2, sy + 1, 12, 15, RGB565(58, 44, 78));
+        M5.Display.fillRect(sx + 2, sy + 1, 12, 15, RGB565(34, 35, 37));
+        M5.Display.drawFastVLine(sx + 5, sy + 1, 15, RGB565(20, 21, 23));
+        M5.Display.drawFastVLine(sx + 11, sy + 1, 15, RGB565(20, 21, 23));
         M5.Display.drawRect(sx + 2, sy + 1, 12, 15,
                             c == 'D' ? C_BONE_D : C_GOLD);
         M5.Display.fillCircle(sx + 8, sy + 8, 2, C_BLOOD);
@@ -675,11 +736,56 @@ static void drawTile(int tx, int ty, int sx, int sy) {
       break;
     }
     case '@':  // altar do trono
-      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(58, 44, 84));
+      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(29, 29, 31));
       M5.Display.drawRect(sx, sy, TILE, TILE, C_GOLD);
+      M5.Display.fillEllipse(sx + 8, sy + 9, 6, 5, RGB565(42, 34, 20));
       M5.Display.fillEllipse(sx + 8, sy + 8, 4, 5, C_FLAME);
       M5.Display.fillEllipse(sx + 8, sy + 10, 2, 3, C_BONE);
       break;
+  }
+}
+
+// Vinheta + nevoa baixa nas bordas: a cripta engole as beiradas da
+// tela, mas o centro (onde a Vela anda) continua legivel.
+static void drawAtmosphere() {
+  const uint16_t ink = RGB565(3, 4, 4);
+  M5.Display.fillRect(0, 0, SCR_W, 3, ink);
+  M5.Display.fillRect(0, SCR_H - 3, SCR_W, 3, ink);
+  M5.Display.fillRect(0, 0, 3, SCR_H, ink);
+  M5.Display.fillRect(SCR_W - 3, 0, 3, SCR_H, ink);
+  M5.Display.fillTriangle(0, 0, 26, 0, 0, 18, ink);
+  M5.Display.fillTriangle(SCR_W, 0, SCR_W - 26, 0, SCR_W, 18, ink);
+  M5.Display.fillTriangle(0, SCR_H, 26, SCR_H, 0, SCR_H - 18, ink);
+  M5.Display.fillTriangle(SCR_W, SCR_H, SCR_W - 26, SCR_H,
+                          SCR_W, SCR_H - 18, ink);
+  // pontilhado de escuridao avancando das bordas (dither barato)
+  for (int x = 0; x < SCR_W; x += 2) {
+    if ((x / 2) % 2 == 0) {
+      M5.Display.drawPixel(x, 4, ink);
+      M5.Display.drawPixel(x + 1, SCR_H - 5, ink);
+    }
+    if ((x / 2) % 3 == 0) {
+      M5.Display.drawPixel(x, 6, ink);
+      M5.Display.drawPixel(x + 1, SCR_H - 7, ink);
+    }
+  }
+  for (int y = 0; y < SCR_H; y += 2) {
+    if ((y / 2) % 2 == 0) {
+      M5.Display.drawPixel(4, y, ink);
+      M5.Display.drawPixel(SCR_W - 5, y + 1, ink);
+    }
+    if ((y / 2) % 3 == 0) {
+      M5.Display.drawPixel(6, y, ink);
+      M5.Display.drawPixel(SCR_W - 7, y + 1, ink);
+    }
+  }
+  // nevoa rasteira derivando devagar junto ao chao das bordas
+  int drift = (millis() / 160) % 48;
+  for (int i = 0; i < 5; i++) {
+    int fx = (i * 53 + drift) % (SCR_W + 40) - 20;
+    int fy = (i % 2 == 0) ? SCR_H - 10 - (i * 3) % 8 : 8 + (i * 5) % 8;
+    M5.Display.fillEllipse(fx, fy, 14, 2, RGB565(38, 42, 42));
+    M5.Display.fillEllipse(fx + 8, fy + 2, 9, 1, RGB565(30, 34, 34));
   }
 }
 
@@ -689,6 +795,7 @@ static void drawWorld() {
   for (int ty = ty0; ty <= ty1; ty++)
     for (int tx = tx0; tx <= tx1; tx++)
       drawTile(tx, ty, tx * TILE - (int)camX, ty * TILE - (int)camY);
+  drawAtmosphere();
 }
 
 // ---------- Bonecos top-down (4 direcoes, arte por codigo) ----------
@@ -726,13 +833,17 @@ static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
   int bob = walking ? ((millis() / 130) % 2) : 0;
   int sway = walking ? ((millis() / 130) % 2 ? 1 : -1) : 0;
   uint16_t bone = hurt ? C_BLOOD : C_BONE;
-  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(14, 10, 24));  // sombra
+  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));  // sombra
   // manto (corpo visto de cima)
   M5.Display.fillTriangle(x - 7 + sway, y + 1, x + 7 - sway, y + 1,
                           x, y - 9 - bob, C_CLOAK);
   M5.Display.fillEllipse(x, y - 6 - bob, 6, 4, C_CLOAK);
+  M5.Display.drawLine(x - 7 + sway, y + 1, x, y - 9 - bob,
+                      RGB565(62, 70, 64));  // borda do manto
+  M5.Display.drawLine(x + 7 - sway, y + 1, x, y - 9 - bob,
+                      RGB565(62, 70, 64));
   if (dir == DIR_UP)  // capuz cobre a nuca
-    M5.Display.fillEllipse(x, y - 11 - bob, 7, 5, RGB565(64, 44, 98));
+    M5.Display.fillEllipse(x, y - 11 - bob, 7, 5, RGB565(36, 43, 41));
   drawSkullHead(x, y - 12 - bob, dir, bone, C_EYE, true);
   if (walking) {  // pezinhos alternando
     int step = (millis() / 130) % 2;
@@ -751,9 +862,9 @@ static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
 static void drawGhostTop(int x, int y, bool guardian, float seed) {
   int wave = (int)(sinf(millis() / 260.0f + seed) * 2.0f);
   y += wave - 6;
-  uint16_t body = guardian ? RGB565(96, 74, 138) : C_GHOST;
+  uint16_t body = guardian ? RGB565(49, 53, 58) : C_GHOST;
   int r = guardian ? 11 : 8;
-  M5.Display.fillEllipse(x, y + r + 4, r - 2, 2, RGB565(14, 10, 24));
+  M5.Display.fillEllipse(x, y + r + 4, r - 2, 2, RGB565(6, 7, 8));
   M5.Display.fillEllipse(x, y, r, r + 1, body);
   M5.Display.fillRect(x - r, y, r * 2, r - 2, body);
   for (int i = 0; i < 4; i++)
@@ -773,25 +884,25 @@ static void drawGhostTop(int x, int y, bool guardian, float seed) {
 }
 
 static void drawNpcTop(int x, int y, uint8_t idx) {
-  uint16_t robe = idx == 0 ? RGB565(90, 60, 40)
-                : idx == 1 ? RGB565(40, 60, 90) : RGB565(70, 44, 34);
-  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(14, 10, 24));
+  uint16_t robe = idx == 0 ? RGB565(62, 44, 32)
+                : idx == 1 ? RGB565(34, 48, 56) : RGB565(50, 36, 30);
+  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));
   M5.Display.fillTriangle(x - 7, y + 1, x + 7, y + 1, x, y - 8, robe);
   M5.Display.fillEllipse(x, y - 5, 6, 4, robe);
   drawSkullHead(x, y - 11, DIR_DOWN, C_BONE_D, C_FLAME, false);
-  if (idx == 0) M5.Display.drawArc(x, y - 12, 7, 5, 180, 360, RGB565(150, 90, 60));
+  if (idx == 0) M5.Display.drawArc(x, y - 12, 7, 5, 180, 360, RGB565(110, 72, 48));
   else if (idx == 1) {
-    M5.Display.fillRect(x + 5, y - 4, 7, 5, RGB565(120, 40, 40));
+    M5.Display.fillRect(x + 5, y - 4, 7, 5, RGB565(92, 32, 32));
     M5.Display.drawFastHLine(x + 6, y - 2, 5, C_BONE);
   } else {
     M5.Display.drawLine(x + 6, y + 1, x + 11, y - 8, C_BONE_D);
-    M5.Display.fillRect(x + 8, y - 11, 6, 4, RGB565(120, 120, 130));
+    M5.Display.fillRect(x + 8, y - 11, 6, 4, RGB565(92, 96, 94));
   }
 }
 
 static void drawFlameSoul(int x, int y, float seed) {
   int bob = (int)(sinf(millis() / 280.0f + seed) * 2.0f);
-  M5.Display.fillEllipse(x, y + 6, 4, 1, RGB565(14, 10, 24));
+  M5.Display.fillEllipse(x, y + 6, 4, 1, RGB565(6, 7, 8));
   M5.Display.fillEllipse(x, y - 4 + bob, 4, 6, C_FLAME);
   M5.Display.fillEllipse(x, y - 2 + bob, 2, 3, C_BONE);
   if ((millis() / 300 + (int)seed) % 3 == 0)
@@ -800,7 +911,7 @@ static void drawFlameSoul(int x, int y, float seed) {
 
 static void drawKeyItem(int x, int y) {
   int bob = (int)(sinf(millis() / 300.0f) * 2.0f);
-  M5.Display.fillEllipse(x, y + 5, 5, 1, RGB565(14, 10, 24));
+  M5.Display.fillEllipse(x, y + 5, 5, 1, RGB565(6, 7, 8));
   M5.Display.drawCircle(x - 4, y - 4 + bob, 4, C_GOLD);
   M5.Display.drawFastHLine(x, y - 4 + bob, 9, C_GOLD);
   M5.Display.drawFastVLine(x + 6, y - 4 + bob, 4, C_GOLD);
@@ -809,7 +920,7 @@ static void drawKeyItem(int x, int y) {
 
 static void drawSignPost(int x, int y) {
   M5.Display.fillRect(x - 1, y - 8, 3, 9, C_TRUNK);
-  M5.Display.fillRoundRect(x - 7, y - 15, 14, 8, 2, RGB565(104, 74, 48));
+  M5.Display.fillRoundRect(x - 7, y - 15, 14, 8, 2, RGB565(72, 54, 38));
   M5.Display.drawFastHLine(x - 5, y - 12, 10, C_BONE);
   M5.Display.drawFastHLine(x - 5, y - 9, 7, C_BONE_D);
 }
@@ -847,13 +958,13 @@ static void drawMenu() {
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(C_FLAME);
   M5.Display.drawString("Souls of the Hollow Crypt", 120, 42);
-  M5.Display.fillRoundRect(62, 52, 116, 76, 7, RGB565(14, 10, 24));
-  M5.Display.drawRoundRect(62, 52, 116, 76, 7, RGB565(70, 56, 96));
+  M5.Display.fillRoundRect(62, 52, 116, 76, 7, RGB565(6, 7, 8));
+  M5.Display.drawRoundRect(62, 52, 116, 76, 7, RGB565(58, 60, 58));
   const char* items[5] = {"Continuar", "Novo jogo", "Capitulos", "Som", "WiFi controle"};
   for (int i = 0; i < 5; i++) {
     int y = 62 + i * 14;
     bool sel = (menuSel == i);
-    if (sel) M5.Display.fillRoundRect(68, y - 7, 104, 14, 4, RGB565(70, 20, 30));
+    if (sel) M5.Display.fillRoundRect(68, y - 7, 104, 14, 4, RGB565(62, 17, 21));
     M5.Display.setTextColor(sel ? C_BONE : C_MUTED);
     char buf[28];
     if (i == 3) snprintf(buf, sizeof(buf), "Som: %s", soundOn ? "ON" : "OFF");
@@ -871,8 +982,8 @@ static void drawMenu() {
 static void drawChapters() {
   camX = 20; camY = 250; clampCam();
   drawWorld();
-  M5.Display.fillRoundRect(16, 12, 208, 104, 8, RGB565(14, 10, 24));
-  M5.Display.drawRoundRect(16, 12, 208, 104, 8, RGB565(70, 56, 96));
+  M5.Display.fillRoundRect(16, 12, 208, 104, 8, RGB565(6, 7, 8));
+  M5.Display.drawRoundRect(16, 12, 208, 104, 8, RGB565(58, 60, 58));
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(2);
   M5.Display.setTextColor(C_BONE);
@@ -882,8 +993,8 @@ static void drawChapters() {
     int y = 56 + i * 22;
     bool sel = (chapterSel == i);
     bool locked = i > unlockedZone;
-    if (sel) M5.Display.fillRoundRect(24, y - 9, 192, 18, 5, RGB565(70, 20, 30));
-    M5.Display.setTextColor(locked ? RGB565(90, 84, 100) : (sel ? C_BONE : C_MUTED));
+    if (sel) M5.Display.fillRoundRect(24, y - 9, 192, 18, 5, RGB565(62, 17, 21));
+    M5.Display.setTextColor(locked ? RGB565(82, 82, 78) : (sel ? C_BONE : C_MUTED));
     char buf[52];
     snprintf(buf, sizeof(buf), "%s%s", ZONE_TITLE[i], locked ? " [trancado]" : "");
     M5.Display.drawString(buf, 120, y);
@@ -893,7 +1004,7 @@ static void drawChapters() {
 }
 
 static void drawDialogBox(const char* title, const char* line, uint16_t accent) {
-  M5.Display.fillRoundRect(12, 94, 216, 36, 6, RGB565(14, 10, 24));
+  M5.Display.fillRoundRect(12, 94, 216, 36, 6, RGB565(6, 7, 8));
   M5.Display.drawRoundRect(12, 94, 216, 36, 6, accent);
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(1);
@@ -931,7 +1042,7 @@ static uint16_t minimapCol(char c) {
     case ',': return C_GRASS;
     case '+': return C_PATH;
     case '~': return C_WATER;
-    case '=': return RGB565(104, 74, 48);
+    case '=': return RGB565(72, 54, 38);
     case 'A': return C_TREE;
     case 'D': case 'E': return tileSolid(c) ? C_BLOOD : C_GOLD;
     case '@': return C_GOLD;
@@ -939,7 +1050,7 @@ static uint16_t minimapCol(char c) {
   }
 }
 static void drawMap() {
-  M5.Display.fillScreen(RGB565(12, 9, 22));
+  M5.Display.fillScreen(RGB565(7, 8, 9));
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(C_BONE);
@@ -1042,7 +1153,7 @@ static void drawPlay() {
   }
   updateParticles();
   // HUD
-  M5.Display.fillRoundRect(2, 2, 162, 14, 4, RGB565(14, 10, 24));
+  M5.Display.fillRoundRect(2, 2, 162, 14, 4, RGB565(6, 7, 8));
   for (int i = 0; i < lives; i++)
     M5.Display.fillCircle(10 + i * 12, 9, 4, C_BLOOD);
   M5.Display.setTextDatum(middle_left);
@@ -1057,7 +1168,7 @@ static void drawPlay() {
   }
   if (millis() < toastUntil) {
     M5.Display.setTextDatum(middle_center);
-    M5.Display.fillRoundRect(40, 18, 160, 14, 4, RGB565(14, 10, 24));
+    M5.Display.fillRoundRect(40, 18, 160, 14, 4, RGB565(6, 7, 8));
     M5.Display.setTextColor(C_GOLD);
     M5.Display.drawString(toast, 120, 25);
   }
