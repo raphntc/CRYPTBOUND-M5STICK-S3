@@ -5,7 +5,17 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.2.0 — 2026-12-10, reformulação top-down)
+## Estado atual (v0.2.1 — 2026-12-10, cenário dark)
+
+A v0.2.1 trocou a paleta roxa por um visual bem mais dark/macabro, a pedido
+do Raphael: pedra carvão, cinzas, musgo morto, azul-noite dessaturado na
+água/almas, vermelho-sangue só em detalhes e luz de vela âmbar como
+contraste. Cenário com textura de pedra (rejunte, rachaduras, manchas),
+musgo nas paredes/túmulos, árvores mortas com galhos secos, halo âmbar nas
+velas, vinheta e névoa rasteira nas bordas da tela. Gameplay, mapa e
+controles intactos; imagens/banner/GIF regenerados na nova paleta.
+
+### v0.2.0 — reformulação top-down
 
 A v0.1.0 era plataforma lateral (salas ligadas, andar para frente e pular).
 A pedido do Raphael, o jogo foi refeito como exploração top-down estilo
