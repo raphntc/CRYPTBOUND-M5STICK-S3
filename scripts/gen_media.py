@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderiza as imagens do README do CRYPTBOUND (v0.3.0, top-down dark + loading).
+"""Renderiza as imagens do README do CRYPTBOUND (v0.3.1, top-down dark + loading + ajuda).
 
 Le o MAPA e os objetos direto do firmware (cryptbound.ino) e
 espelha paleta/tiles/bonecos do desenho por codigo em 240x135,
@@ -374,7 +374,7 @@ def cam_for(tx, ty):
     return (tx * TILE + 8 - W // 2, ty * TILE + 8 - H // 2)
 
 
-# ---- loading cinematografico + menu (espelham o firmware v0.3.0) ----
+# ---- loading cinematografico + menu + ajuda (espelham o firmware v0.3.1) ----
 TIPS = ["Dica: segurar A+B abre o mapa do mundo",
         "Dica: ha uma parede falsa no Tumulo Secreto",
         "Dica: o Guardiao teme chamas acesas (8+ almas)",
@@ -461,16 +461,40 @@ def menu_frame(sel=0, elapsed=0):
     flame_soul(d, 168, 104); flame_soul(d, 88, 66)
     text(d, "CRYPTBOUND", 121, 25, BLACK, size=22)
     text(d, "CRYPTBOUND", 120, 24, size=22)
-    text(d, "Souls of the Hollow Crypt", 120, 42, FLAME)
-    d.rounded_rectangle([62, 52, 178, 128], 7, fill=PANEL,
+    text(d, "Souls of the Hollow Crypt", 120, 40, FLAME)
+    d.rounded_rectangle([58, 48, 182, 126], 7, fill=PANEL,
                         outline=(58, 60, 58))
-    for i, it in enumerate(["Continuar", "Novo jogo", "Capitulos", "Som: ON",
-                            "WiFi controle: ON"]):
-        y = 62 + i * 14
+    for i, it in enumerate(["Continuar", "Novo jogo", "Capitulos",
+                            "Como jogar", "Som: ON", "WiFi controle: ON"]):
+        y = 56 + i * 12
         if i == sel:
-            d.rounded_rectangle([68, y - 7, 172, y + 7], 4, fill=(62, 17, 21))
+            d.rounded_rectangle([64, y - 6, 176, y + 6], 4, fill=(62, 17, 21))
         text(d, it, 120, y, BONE if i == sel else MUTED)
     text(d, "Celular: rede CRYPTBOUND-CTRL", 120, 130)
+    return img
+
+
+def help_frame(elapsed=3600):
+    """Tela 'Como jogar' (espelha drawHelp): passo a passo do celular."""
+    img = Image.new("RGB", (W, H), BLACK); d = ImageDraw.Draw(img)
+    draw_world(d, 20 + int(elapsed / 90) % 120, 250)
+    d.rounded_rectangle([6, 4, 234, 131], 8, fill=PANEL,
+                        outline=(58, 60, 58))
+    text(d, "COMO JOGAR", 120, 15, size=14)
+    lines = [("PELO CELULAR (WiFi)", FLAME2),
+             ("1. Menu: WiFi controle ON", BONE),
+             ("2. No celular, conecte na rede", BONE),
+             ("CRYPTBOUND-CTRL (sem senha)", GOLD),
+             ("3. O portal abre sozinho;", BONE),
+             ("se nao abrir: 192.168.4.1", BONE),
+             ("Direcional anda (8 direcoes)", MUTED),
+             ("A interage/ataca   B anda", MUTED),
+             ("START abre o mapa", MUTED),
+             ("SEM CELULAR: B gira/anda", FLAME),
+             ("A interage/ataca   A+B mapa", FLAME),
+             ("BtnA volta ao menu", BONE_D)]
+    for i, (t, c) in enumerate(lines):
+        text(d, t, 120, 30 + i * 8 + (2 if i > 0 else 0), c)
     return img
 
 # ---- screenshots das regioes ----
@@ -515,6 +539,7 @@ print("assets/gameplay.gif")
 
 # ---- menu / loading / capitulos / cutscenes / final ----
 save(menu_frame(0, 3600), "menu.png")
+save(help_frame(), "ajuda.png")
 save(loading_frame(5600), "loading.png")
 _frames = [loading_frame(t).resize((W * S, H * S), Image.NEAREST)
            for t in range(0, 7201, 300)]
