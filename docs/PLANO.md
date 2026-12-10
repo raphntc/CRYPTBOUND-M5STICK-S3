@@ -5,7 +5,24 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.3.0 — 2026-12-10, trilha de respeito + loading)
+## Estado atual (v0.3.1 — 2026-12-10, controle pelo celular explicado)
+
+A v0.3.1 resolve a reclamação de que não havia explicação de como usar o
+controle pelo celular (o passo a passo existia, mas enterrado no README):
+
+- [x] README com seção "📱 Como usar o controle pelo celular (Wi-Fi)" logo
+      após o vídeo/banner: passo a passo numerado (ligar → WiFi controle ON
+      → rede CRYPTBOUND-CTRL sem senha → portal abre sozinho ou
+      http://192.168.4.1 → jogar), avisos (sem internet é normal, Android
+      pode pedir "manter conectado", nenhum dado coletado, funciona sem
+      celular) e imagens do gamepad + da tela de ajuda
+- [x] Jogo com tela **Como jogar** no menu (passo a passo do celular e dos
+      botões na própria telinha); ligar o WiFi controle abre a ajuda
+      automaticamente; `assets/ajuda.png` e `assets/menu.png` regenerados
+- [x] Seção detalhada do controle enxuta (tabela de botões), sem duplicar o
+      passo a passo; player do vídeo preservado
+
+### v0.3.0 — trilha de respeito + loading
 
 A v0.3.0 trouxe a trilha sonora completa e o loading cinematográfico,
 a pedido do Raphael ("trilha sonora de respeito", "loading de respeito",
