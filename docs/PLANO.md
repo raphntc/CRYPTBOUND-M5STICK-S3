@@ -1,31 +1,45 @@
 # CRYPTBOUND — Plano de evolução
 
-Jogo 2D de história e exploração para M5StickS3. Este plano é atualizado a
-cada entrega; a rotina diária avança **um item por dia**, sempre com README e
-imagens fiéis ao firmware, sem quebrar o save de quem já joga.
+Jogo 2D de história em **mundo aberto top-down** (visão de cima) para M5StickS3.
+Este plano é atualizado a cada entrega; a rotina diária avança **um item por
+dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
+quem já joga.
 
-## Estado atual (v0.1.0 — 2026-12-10)
+## Estado atual (v0.2.0 — 2026-12-10, reformulação top-down)
 
-- [x] Menu principal (Continuar / Novo jogo / Capítulos / Som) com trilha original em loop
-- [x] Mapa explorável: 10 salas interligadas em 3 zonas/capítulos
-- [x] Minimapa da cripta (A+B) com salas visitadas e posição atual
-- [x] 14 chamas das almas escondidas, 2 chaves, portas trancadas, backtracking
-- [x] 3 NPCs com diálogos de dica (Vela Anciã, Bibliotecário, Ferreiro de Ossos)
-- [x] Cutscenes de abertura por capítulo + final no altar (8+ almas)
-- [x] Fantasmas patrulheiros, pisão que liberta, espinhos, 3 vidas, partículas
-- [x] Save completo em NVS (sala, almas, chaves, visitadas, zona, som)
-- [x] Arte 100% por código; banner, screenshots e GIF renderizados do desenho
+A v0.1.0 era plataforma lateral (salas ligadas, andar para frente e pular).
+A pedido do Raphael, o jogo foi refeito como exploração top-down estilo
+Zelda/Pokémon clássicos:
+
+- [x] Mundo aberto contínuo de 64×40 tiles (1024×640 px), câmera suave seguindo a Vela
+- [x] 10 regiões interligadas sem telas de fase: Cemitério, Túmulo Secreto,
+      Bosque Secreto, Salão das Velas, Biblioteca Morta, Praça das Velas,
+      Poço das Almas (lago + ponte + ilha), Santuário, Antecâmara, Trono
+- [x] Andar em 4 direções (botões) e 8 com diagonais (celular); colisão com
+      paredes, árvores, túmulos, estantes, pilares, velas e água
+- [x] Bonecos animados nas 4 direções desenhados por código (Vela, NPCs)
+- [x] 14 chamas escondidas (incl. parede falsa e ilha), 2 chaves, 2 portas
+      trancadas, placas legíveis, segredos
+- [x] 3 NPCs com diálogos de dica; cutscenes por capítulo + final no altar (8+ almas)
+- [x] Fantasmas que vagueiam e perseguem devagar; ataque com a chama (BtnA);
+      Guardião no trono; espinhos; 3 vidas; partículas
+- [x] Mapa do mundo (A+B) com terreno, chamas de regiões exploradas, chaves e posição
+- [x] Save em NVS com posição/direção; migração do save v0.1 (mantém almas/chaves)
 - [x] Controle pelo celular: AP CRYPTBOUND-CTRL + portal cativo com gamepad web
-      (direcional + A/B + START), sem coletar dados; botões físicos funcionam sem Wi-Fi
+      (direcional 8 direções + A/B + START), sem coletar dados; botões físicos
+      funcionam 100% sem Wi-Fi (toque no BtnB gira 90°, segurar anda, BtnA interage/ataca)
+- [x] Trilha original em ré menor no menu/mapa/cutscenes + SFX sintetizados
+- [x] README elegante com banner, GIF top-down e screenshots de todas as regiões,
+      gerados por `scripts/gen_media.py` lendo o mapa do firmware
 - [x] CI de compilação no GitHub Actions (arduino-cli + M5Unified)
 
 ## Próximas entregas (ordem sugerida)
 
-### Mapa e exploração
-- [ ] Sala secreta nova na zona 2 (parede falsa no Poço das Almas)
-- [ ] Atalhos destraváveis (porta que abre dos dois lados depois de passar)
-- [ ] Itens permanentes: bota de osso (pulo mais alto), capa de cinzas (dash)
-- [ ] Minimapa com ícones de chave/alma restante por sala visitada
+### Mundo e exploração
+- [ ] Região nova ao sul do Poço (catacumbas) com atalho destravável
+- [ ] Itens permanentes: bota de osso (anda mais rápido), capa de cinzas (dash)
+- [ ] Baús com recompensas (vida extra, alma bônus)
+- [ ] Dia/noite suave conforme as almas reacendidas
 
 ### História e personagens
 - [ ] Diálogos que mudam conforme o progresso (NPCs reagem às chaves/almas)
@@ -35,24 +49,25 @@ imagens fiéis ao firmware, sem quebrar o save de quem já joga.
 
 ### Gameplay
 - [ ] Guardião com padrões: investida, invocação de fantasmas, fases por almas
-- [ ] Inimigo novo: morcego de cripta (voa em senoide)
-- [ ] Plataformas móveis e blocos que caem
-- [ ] Checkpoint de vela acesa (respawn na sala sem perder vidas)
+- [ ] Inimigo novo: morcego de cripta (voa em senoide sobre a água)
+- [ ] Checkpoint de vela acesa (respawn perto, sem perder vidas)
+- [ ] Ataque carregado segurando BtnA
 
 ### Áudio e visual
-- [ ] Tema por zona (variação da trilha no capítulo 2 e 3)
-- [ ] Transição de fade entre salas
-- [ ] Poeira ambiente e morcegos ao fundo
-- [ ] Tela de título animada (almas subindo)
+- [ ] Tema por zona (variação da trilha nos capítulos 2 e 3)
+- [ ] Poeira ambiente e morcegos ao fundo das regiões
+- [ ] Tela de título animada (almas subindo sobre o cemitério)
 
 ### Qualidade
 - [ ] Testes de lógica fora do hardware (harness com stubs, como o de sintaxe)
-- [ ] Balanceamento: tempo por sala, dificuldade dos espinhos/fantasmas
+- [ ] Balanceamento: velocidade dos fantasmas, distância de perseguição
 - [ ] Versão do save com migração (não apagar progresso em updates)
 
 ## Regras do projeto
 
-- História, personagens, mapa, música e arte **originais**; nada de assets de terceiros.
-- Controles sempre em 2 botões; documentar qualquer mudança no README.
-- README e imagens sempre fiéis ao firmware (regenerar com `scripts/gen_media.py`).
+- História, personagens, mundo, música e arte **originais**; nada de assets de terceiros.
+- Exploração top-down de mundo aberto é o formato do jogo; controles sempre
+  em 2 botões + celular opcional; documentar qualquer mudança no README.
+- README e imagens sempre fiéis ao firmware (regenerar com `scripts/gen_media.py`,
+  que lê o mapa do `.ino`).
 - Verificação sem hardware declarada com honestidade; CI verde não é teste no aparelho.
