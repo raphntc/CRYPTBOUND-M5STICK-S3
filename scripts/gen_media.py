@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderiza as imagens do README do CRYPTBOUND (v0.3.1, top-down dark + loading + ajuda).
+"""Renderiza as imagens do README do CRYPTBOUND (v0.3.2, top-down dark + loading + ajuda + controle retro).
 
 Le o MAPA e os objetos direto do firmware (cryptbound.ino) e
 espelha paleta/tiles/bonecos do desenho por codigo em 240x135,
@@ -669,25 +669,66 @@ sheet("Itens e segredos", [
     ("ESPINHOS", "nao pise!", item_tile("espinhos")),
 ], "itens.png")
 
-# ---- controle pelo celular (mockup fiel ao gamepad web) ----
-img = Image.new("RGB", (480, 300), (5, 6, 7)); d = ImageDraw.Draw(img)
-d.rounded_rectangle([70, 14, 410, 286], 26, fill=(10, 11, 12),
-                    outline=(70, 72, 68), width=3)
-text(d, "CRYPTBOUND", 240, 44, size=19)
-text(d, "Souls of the Hollow Crypt - controle", 240, 66, FLAME, size=10)
-text(d, "rede Wi-Fi: CRYPTBOUND-CTRL", 240, 84, MUTED, size=9)
-for (bx, by, lab) in [(150, 108, "^"), (104, 146, "<"),
-                      (196, 146, ">"), (150, 184, "v")]:
-    d.rounded_rectangle([bx, by, bx + 40, by + 34], 9, fill=(28, 30, 31),
-                        outline=FLAME, width=2)
-    text(d, lab, bx + 20, by + 17, size=14)
-for (bx, by, lab, col) in [(292, 158, "B", FLAME), (352, 128, "A", FLAME2)]:
-    d.ellipse([bx, by, bx + 52, by + 52], fill=(28, 30, 31), outline=col, width=3)
-    text(d, lab, bx + 26, by + 26, size=18)
-d.rounded_rectangle([176, 232, 304, 258], 9, fill=(28, 30, 31),
-                    outline=FLAME, width=2)
-text(d, "START / MAPA", 240, 245, size=11)
-text(d, "direcional explora - A interage/ataca - B anda", 240, 274, MUTED, size=9)
+# ---- controle pelo celular (mockup fiel ao gamepad web retro v0.3.2) ----
+img = Image.new("RGB", (640, 380), (5, 6, 7)); d = ImageDraw.Draw(img)
+# carcaca do portatil antigo: pedra escura, canto inferior direito arredondado
+d.rounded_rectangle([28, 16, 612, 364], 30, fill=(36, 38, 34), outline=(12, 13, 12), width=4)
+d.rounded_rectangle([34, 22, 606, 358], 26, outline=(90, 92, 84), width=2)
+for (sx, sy) in [(48, 36), (592, 36), (48, 344), (586, 332)]:
+    d.ellipse([sx-6, sy-6, sx+6, sy+6], fill=(120, 122, 114), outline=(20, 21, 20))
+    d.line([(sx-4, sy+3), (sx+4, sy-3)], fill=(20, 21, 20), width=2)
+# LEDs + placa
+d.ellipse([66, 34, 76, 44], fill=EYE); text(d, "POWER", 104, 39, MUTED, size=9)
+d.ellipse([140, 34, 150, 44], fill=FLAME2); text(d, "LINK", 172, 39, MUTED, size=9)
+text(d, "CRYPTBOUND", 540, 39, BONE, size=12)
+# moldura + LCD decorativo
+d.rounded_rectangle([150, 54, 490, 196], 18, fill=(8, 9, 9), outline=(0, 0, 0), width=3)
+d.rectangle([164, 66, 476, 176], fill=(10, 21, 18), outline=(0, 0, 0), width=2)
+for yy in range(68, 176, 4):
+    d.line([(164, yy), (476, yy)], fill=(6, 13, 11))
+# caveirinha + velas na tela
+for fx in (238, 402):
+    d.ellipse([fx-6, 78, fx+6, 98], fill=FLAME2)
+    d.ellipse([fx-3, 84, fx+3, 96], fill=(255, 243, 196))
+d.ellipse([296, 72, 344, 112], fill=BONE)
+d.rectangle([306, 106, 334, 120], fill=BONE)
+for ex in (310, 330):
+    d.ellipse([ex-6, 88, ex+6, 100], fill=BLACK)
+    d.ellipse([ex-2, 92, ex+2, 96], fill=EYE)
+d.polygon([(320, 100), (316, 108), (324, 108)], fill=BLACK)
+for tx in (312, 320, 328):
+    d.line([(tx, 112), (tx, 119)], fill=BLACK, width=2)
+text(d, "CRYPTBOUND", 320, 138, FLAME2, size=22)
+text(d, "SOULS OF THE HOLLOW CRYPT", 320, 156, (159, 216, 201), size=9)
+text(d, "CONECTADO - CRYPTBOUND-CTRL", 320, 169, BONE, size=9)
+text(d, "DOT MATRIX WITH CANDLELIGHT", 320, 187, MUTED, size=8)
+# D-pad em cruz classico (cantos = diagonais)
+cx, cy, a = 128, 282, 34
+for (ox, oy, lab) in [(0, -a, "^"), (0, a, "v"), (-a, 0, "<"), (a, 0, ">")]:
+    d.rectangle([cx+ox-a//2, cy+oy-a//2, cx+ox+a//2, cy+oy+a//2],
+                fill=(24, 25, 24), outline=(76, 78, 72), width=2)
+    text(d, lab, cx+ox, cy+oy, (207, 200, 174), size=15)
+d.rectangle([cx-a//2, cy-a//2, cx+a//2, cy+a//2], fill=(24, 25, 24))
+d.ellipse([cx-9, cy-9, cx+9, cy+9], fill=(51, 53, 47), outline=(12, 13, 12))
+for (ox, oy) in [(-a, -a), (a, -a), (-a, a), (a, a)]:
+    text(d, ".", cx+ox, cy+oy, (86, 88, 78), size=16)
+# SELECT / START em pilula inclinadas + alto-falante
+for i, lab in enumerate(["SELECT", "START"]):
+    px, py = 252 + i * 92, 262 - i * 10
+    d.rounded_rectangle([px, py, px+72, py+22], 11, fill=(52, 54, 48),
+                        outline=(12, 13, 12), width=2)
+    text(d, lab, px+36, py+32, MUTED, size=9)
+for i in range(6):
+    sx = 282 + i * 14
+    d.line([(sx, 336), (sx+16, 306)], fill=(13, 14, 13), width=6)
+# botoes A/B redondos inclinados (sangue / ambar)
+for (bx, by, lab, col, sub) in [(452, 268, "B", (196, 122, 30), "ANDAR"),
+                                (532, 232, "A", (143, 29, 29), "ACAO")]:
+    d.ellipse([bx-36, by-32, bx+36, by+40], fill=(20, 10, 8))
+    d.ellipse([bx-36, by-36, bx+36, by+36], fill=col, outline=(12, 13, 12), width=3)
+    d.ellipse([bx-24, by-30, bx+2, by-12], fill=(255, 220, 180))
+    text(d, lab, bx, by+2, (255, 243, 223), size=26)
+    text(d, sub, bx, by+50, MUTED, size=9)
 save(img, "controle-celular.png", scale=2)
 
 # ---- divisor + banner (SVG) ----
