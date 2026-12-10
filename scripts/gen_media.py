@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderiza as imagens do README do CRYPTBOUND (v0.2, top-down).
+"""Renderiza as imagens do README do CRYPTBOUND (v0.2.1, top-down dark).
 
 Le o MAPA e os objetos direto do firmware (cryptbound.ino) e
 espelha paleta/tiles/bonecos do desenho por codigo em 240x135,
@@ -17,16 +17,16 @@ ASSETS = ROOT / "assets"
 ASSETS.mkdir(exist_ok=True)
 W, H, S, TILE = 240, 135, 2, 16
 
-BLACK = (8, 6, 14); BONE = (232, 224, 205); BONE_D = (150, 140, 125)
-BLOOD = (178, 24, 32); EYE = (255, 60, 48); FLAME = (120, 220, 255)
-FLAME2 = (255, 190, 80); GHOST = (170, 200, 230); MUTED = (140, 128, 150)
-GOLD = (240, 200, 90); CLOAK = (52, 34, 82)
-GRASS = (34, 52, 44); GRASS2 = (28, 44, 38)
-FLOOR = (52, 42, 68); FLOOR2 = (46, 37, 60); PATH = (96, 78, 66)
-WALL = (72, 58, 96); WALL_D = (40, 30, 58)
-WATER = (24, 52, 96); WATER2 = (36, 76, 128)
-TREE = (26, 70, 52); TREE2 = (36, 92, 64); TRUNK = (74, 50, 36)
-PANEL = (14, 10, 24)
+BLACK = (5, 6, 7); BONE = (226, 218, 196); BONE_D = (132, 128, 116)
+BLOOD = (128, 18, 24); EYE = (230, 42, 36); FLAME = (105, 168, 176)
+FLAME2 = (242, 166, 62); GHOST = (128, 146, 152); MUTED = (126, 126, 118)
+GOLD = (198, 154, 66); CLOAK = (23, 28, 27)
+GRASS = (24, 37, 29); GRASS2 = (21, 34, 27)
+FLOOR = (31, 32, 35); FLOOR2 = (28, 29, 32); PATH = (54, 46, 39)
+WALL = (49, 51, 55); WALL_D = (18, 19, 22)
+WATER = (10, 25, 35); WATER2 = (24, 52, 62)
+TREE = (17, 33, 26); TREE2 = (27, 47, 35); TRUNK = (46, 35, 28)
+PANEL = (6, 7, 8)
 
 # ---- mundo real, lido do firmware ----
 INO = (ROOT / "cryptbound" / "cryptbound.ino").read_text()
@@ -72,56 +72,116 @@ def draw_tile(d, tx, ty, sx, sy, keys_open=(True, True)):
     if c == "+":
         base = PATH
     if c == "~":
-        base = WATER if alt else (20, 44, 84)
+        base = WATER if alt else (8, 20, 30)
     d.rectangle([sx, sy, sx + 15, sy + 15], fill=base)
-    if c == "," and h % 3 == 0:
-        gx, gy = sx + 3 + h % 9, sy + 5 + (h >> 4) % 8
-        d.line([(gx, gy), (gx, gy + 4)], fill=TREE2)
-        d.line([(gx + 3, gy + 1), (gx + 3, gy + 4)], fill=TREE2)
-    elif c == "." and h % 5 == 0:
-        d.line([(sx + 3, sy + 11), (sx + 8, sy + 7)], fill=WALL_D)
+    # textura: rejunte de pedra, manchas, musgo morto, terra revirada
+    if c in ".CPB^o@":
+        d.line([(sx, sy + 15), (sx + 15, sy + 15)], fill=(14, 15, 17))
+        vx = sx + (7 if alt else 15)
+        d.line([(vx, sy), (vx, sy + 15)], fill=(20, 21, 24))
+        if h % 4 == 0:
+            gx, gy = sx + 2 + (h >> 3) % 10, sy + 3 + (h >> 6) % 9
+            d.rectangle([gx, gy, gx + 2, gy + 1], fill=(38, 39, 42))
+        if h % 7 == 0:
+            gx = sx + 2 + (h >> 5) % 9
+            d.line([(gx, sy + 13), (gx + 3, sy + 13)], fill=(24, 38, 29))
+    if c in ",At":
+        if h % 3 == 0:
+            gx, gy = sx + 4 + (h >> 3) % 8, sy + 5 + (h >> 6) % 8
+            d.ellipse([gx - 3, gy - 1, gx + 3, gy + 1], fill=(34, 28, 22))
+        if h % 9 == 0:
+            gx = sx + 3 + (h >> 4) % 9
+            d.line([(gx, sy + 11), (gx + 2, sy + 11)], fill=BONE_D)
+    if c == ",":
+        if h % 3 == 0:
+            gx, gy = sx + 3 + h % 9, sy + 5 + (h >> 4) % 8
+            d.line([(gx, gy), (gx, gy + 4)], fill=TREE2)
+            d.line([(gx + 3, gy + 1), (gx + 3, gy + 4)], fill=TREE2)
+            d.point((gx + 1, gy - 1), fill=(52, 58, 40))
+        if h % 11 == 0:
+            d.line([(sx + 2, sy + 13), (sx + 9, sy + 10)], fill=TRUNK)
+    elif c == ".":
+        if h % 5 == 0:
+            d.line([(sx + 3, sy + 11), (sx + 8, sy + 7)], fill=WALL_D)
+            d.line([(sx + 8, sy + 7), (sx + 11, sy + 9)], fill=WALL_D)
     elif c == "+":
+        d.line([(sx, sy), (sx + 15, sy)], fill=(44, 38, 32))
+        d.line([(sx, sy + 15), (sx + 15, sy + 15)], fill=(44, 38, 32))
         d.ellipse([sx + 3 + h % 8, sy + 3 + (h >> 3) % 8,
-                   sx + 5 + h % 8, sy + 5 + (h >> 3) % 8], fill=(122, 102, 86))
+                   sx + 5 + h % 8, sy + 5 + (h >> 3) % 8], fill=(88, 78, 66))
+        if h % 4 == 0:
+            d.point((sx + 3 + (h >> 5) % 10, sy + 10), fill=(40, 34, 28))
     elif c == "=":
-        d.rectangle([sx, sy, sx + 15, sy + 15], fill=(104, 74, 48))
-        d.line([(sx, sy + 3), (sx + 15, sy + 3)], fill=(74, 50, 32))
-        d.line([(sx, sy + 11), (sx + 15, sy + 11)], fill=(74, 50, 32))
+        d.rectangle([sx, sy, sx + 15, sy + 15], fill=(72, 54, 38))
+        d.line([(sx, sy + 3), (sx + 15, sy + 3)], fill=(45, 34, 26))
+        d.line([(sx, sy + 11), (sx + 15, sy + 11)], fill=(45, 34, 26))
+        vx = sx + (5 if alt else 11)
+        d.line([(vx, sy), (vx, sy + 15)], fill=(52, 40, 30))
+        d.point((sx + 2 + h % 11, sy + 7), fill=(30, 38, 28))
     elif c == "~":
         d.line([(sx + 2, sy + 5), (sx + 8, sy + 5)], fill=WATER2)
         d.line([(sx + 7, sy + 11), (sx + 13, sy + 11)], fill=WATER2)
+        if h % 6 == 0:
+            d.point((sx + 4 + (h >> 3) % 8, sy + 8), fill=(70, 96, 102))
     elif c in "#f":
         d.rectangle([sx, sy, sx + 15, sy + 15], fill=WALL_D)
         d.rectangle([sx, sy, sx + 15, sy + 10], fill=WALL)
         d.line([(sx, sy + 5), (sx + 15, sy + 5)], fill=WALL_D)
-        d.line([(sx + (4 if alt else 11), sy), (sx + (4 if alt else 11), sy + 5)], fill=WALL_D)
-        d.line([(sx, sy), (sx + 15, sy)], fill=(104, 86, 132))
+        vx = sx + (4 if alt else 11)
+        d.line([(vx, sy), (vx, sy + 5)], fill=WALL_D)
+        vx = sx + (11 if alt else 4)
+        d.line([(vx, sy + 6), (vx, sy + 10)], fill=WALL_D)
+        d.line([(sx, sy), (sx + 15, sy)], fill=(84, 88, 90))
+        d.line([(sx, sy + 14), (sx + 15, sy + 14)], fill=(10, 11, 12))
+        if h % 4 == 0:
+            vx = sx + 2 + (h >> 3) % 11
+            d.line([(vx, sy + 2), (vx, sy + 7)], fill=(24, 38, 29))
+        if h % 8 == 0:
+            d.line([(sx + 3, sy + 9), (sx + 7, sy + 5)], fill=(24, 25, 28))
     elif c == "A":
-        d.rectangle([sx + 7, sy + 10, sx + 9, sy + 15], fill=TRUNK)
+        d.ellipse([sx + 1, sy + 12, sx + 15, sy + 16], fill=(8, 13, 10))
+        d.rectangle([sx + 7, sy + 9, sx + 9, sy + 15], fill=TRUNK)
+        d.line([(sx + 8, sy + 13), (sx + 3, sy + 15)], fill=TRUNK)
+        d.line([(sx + 9, sy + 13), (sx + 14, sy + 15)], fill=TRUNK)
         d.ellipse([sx + 1, sy, sx + 15, sy + 14], fill=TREE)
         d.ellipse([sx + 1, sy + 1, sx + 9, sy + 9], fill=TREE2)
         d.ellipse([sx + 7, sy + 5, sx + 15, sy + 13], fill=TREE2)
+        d.line([(sx + 8, sy + 8), (sx + 2, sy + 1)], fill=(30, 24, 20))
+        d.line([(sx + 8, sy + 7), (sx + 14, sy + 2)], fill=(30, 24, 20))
+        d.line([(sx + 8, sy + 6), (sx + 9, sy)], fill=(30, 24, 20))
+        if h % 4 == 0:
+            d.point((sx + 10, sy + 4), fill=BLOOD)
     elif c == "t":
-        d.ellipse([sx + 2, sy + 11, sx + 14, sy + 15], fill=(20, 32, 28))
-        d.rounded_rectangle([sx + 3, sy + 2, sx + 13, sy + 14], 4, fill=(120, 114, 130))
+        d.ellipse([sx + 2, sy + 11, sx + 14, sy + 15], fill=(10, 17, 14))
+        d.rounded_rectangle([sx + 3, sy + 2, sx + 13, sy + 14], 4, fill=(94, 98, 96))
+        d.rectangle([sx + 10, sy + 3, sx + 12, sy + 12], fill=(66, 70, 68))
         d.line([(sx + 8, sy + 5), (sx + 8, sy + 11)], fill=WALL_D)
         d.line([(sx + 6, sy + 7), (sx + 11, sy + 7)], fill=WALL_D)
+        d.line([(sx + 4, sy + 12), (sx + 7, sy + 9)], fill=(52, 56, 54))
+        d.line([(sx + 3, sy + 13), (sx + 7, sy + 13)], fill=(24, 38, 29))
     elif c == "B":
-        d.rectangle([sx + 1, sy + 1, sx + 14, sy + 14], fill=(74, 50, 34))
-        cols = [(150, 50, 50), (50, 90, 140), (60, 130, 80), (190, 150, 70)]
+        d.rectangle([sx + 1, sy + 1, sx + 14, sy + 14], fill=(48, 36, 28))
+        d.line([(sx + 1, sy + 8), (sx + 14, sy + 8)], fill=(28, 21, 17))
+        cols = [(96, 34, 34), (38, 58, 72), (42, 78, 54), (128, 98, 52)]
         for i in range(4):
             d.rectangle([sx + 3 + i * 3, sy + 3, sx + 4 + i * 3, sy + 7], fill=cols[(h + i) % 4])
             d.rectangle([sx + 3 + i * 3, sy + 9, sx + 4 + i * 3, sy + 13], fill=cols[(h + i + 2) % 4])
     elif c == "C":
-        d.ellipse([sx + 3, sy + 10, sx + 13, sy + 14], fill=(30, 24, 44))
+        d.ellipse([sx + 1, sy + 4, sx + 15, sy + 14], fill=(52, 38, 18))
+        d.ellipse([sx + 4, sy + 6, sx + 12, sy + 12], fill=(84, 58, 24))
         d.rectangle([sx + 6, sy + 7, sx + 9, sy + 12], fill=BONE)
+        d.line([(sx + 9, sy + 8), (sx + 9, sy + 12)], fill=BONE_D)
         d.polygon([(sx + 6, sy + 7), (sx + 10, sy + 7), (sx + 8, sy + 1)], fill=FLAME2)
+        d.point((sx + 8, sy + 5), fill=BONE)
     elif c == "P":
         d.ellipse([sx + 2, sy + 12, sx + 14, sy + 16], fill=WALL_D)
-        d.rectangle([sx + 4, sy + 2, sx + 11, sy + 13], fill=(104, 92, 128))
+        d.rectangle([sx + 4, sy + 2, sx + 11, sy + 13], fill=(72, 76, 74))
+        d.rectangle([sx + 9, sy + 2, sx + 11, sy + 13], fill=(48, 51, 50))
         d.rectangle([sx + 3, sy + 1, sx + 12, sy + 3], fill=BONE_D)
         d.rectangle([sx + 3, sy + 12, sx + 12, sy + 14], fill=BONE_D)
+        d.line([(sx + 6, sy + 5), (sx + 8, sy + 9)], fill=(40, 43, 42))
     elif c == "^":
+        d.ellipse([sx + 1, sy + 12, sx + 15, sy + 16], fill=(12, 13, 14))
         for i in range(3):
             d.polygon([(sx + 1 + i * 5, sy + 14), (sx + 6 + i * 5, sy + 14),
                        (sx + 3 + i * 5, sy + 4)], fill=BONE_D)
@@ -129,24 +189,57 @@ def draw_tile(d, tx, ty, sx, sy, keys_open=(True, True)):
         d.rectangle([sx, sy, sx + 2, sy + 15], fill=WALL)
         d.rectangle([sx + 13, sy, sx + 15, sy + 15], fill=WALL)
         d.rectangle([sx, sy, sx + 15, sy + 2], fill=WALL)
+        d.line([(sx, sy), (sx + 15, sy)], fill=(84, 88, 90))
+        d.line([(sx + 2, sy + 4), (sx + 2, sy + 11)], fill=(24, 38, 29))
     elif c in "DE":
         open_ = keys_open[0] if c == "D" else keys_open[1]
         d.rectangle([sx, sy, sx + 15, sy + 15], fill=WALL_D)
         if open_:
             d.rectangle([sx + 3, sy, sx + 12, sy + 15], fill=FLOOR2)
         else:
-            d.rectangle([sx + 2, sy + 1, sx + 13, sy + 15], fill=(58, 44, 78),
+            d.rectangle([sx + 2, sy + 1, sx + 13, sy + 15], fill=(34, 35, 37),
                         outline=BONE_D if c == "D" else GOLD)
+            d.line([(sx + 5, sy + 1), (sx + 5, sy + 15)], fill=(20, 21, 23))
+            d.line([(sx + 11, sy + 1), (sx + 11, sy + 15)], fill=(20, 21, 23))
             d.ellipse([sx + 6, sy + 6, sx + 10, sy + 10], fill=BLOOD)
     elif c == "@":
-        d.rectangle([sx, sy, sx + 15, sy + 15], fill=(58, 44, 84), outline=GOLD)
+        d.rectangle([sx, sy, sx + 15, sy + 15], fill=(29, 29, 31), outline=GOLD)
+        d.ellipse([sx + 2, sy + 4, sx + 14, sy + 14], fill=(42, 34, 20))
         d.ellipse([sx + 4, sy + 3, sx + 12, sy + 13], fill=FLAME)
         d.ellipse([sx + 6, sy + 7, sx + 10, sy + 13], fill=BONE)
+
+def draw_atmosphere(d):
+    """Vinheta + nevoa nas bordas, igual ao firmware."""
+    ink = (3, 4, 4)
+    d.rectangle([0, 0, W - 1, 2], fill=ink)
+    d.rectangle([0, H - 3, W - 1, H - 1], fill=ink)
+    d.rectangle([0, 0, 2, H - 1], fill=ink)
+    d.rectangle([W - 3, 0, W - 1, H - 1], fill=ink)
+    d.polygon([(0, 0), (26, 0), (0, 18)], fill=ink)
+    d.polygon([(W, 0), (W - 26, 0), (W, 18)], fill=ink)
+    d.polygon([(0, H), (26, H), (0, H - 18)], fill=ink)
+    d.polygon([(W, H), (W - 26, H), (W, H - 18)], fill=ink)
+    for x in range(0, W, 2):
+        if (x // 2) % 2 == 0:
+            d.point((x, 4), fill=ink); d.point((x + 1, H - 5), fill=ink)
+        if (x // 2) % 3 == 0:
+            d.point((x, 6), fill=ink); d.point((x + 1, H - 7), fill=ink)
+    for y in range(0, H, 2):
+        if (y // 2) % 2 == 0:
+            d.point((4, y), fill=ink); d.point((W - 5, y + 1), fill=ink)
+        if (y // 2) % 3 == 0:
+            d.point((6, y), fill=ink); d.point((W - 7, y + 1), fill=ink)
+    for i in range(5):
+        fx = (i * 53 + 24) % (W + 40) - 20
+        fy = H - 10 - (i * 3) % 8 if i % 2 == 0 else 8 + (i * 5) % 8
+        d.ellipse([fx - 14, fy - 2, fx + 14, fy + 2], fill=(38, 42, 42))
+        d.ellipse([fx - 1, fy + 1, fx + 17, fy + 3], fill=(30, 34, 34))
 
 def draw_world(d, camx, camy, keys_open=(True, True)):
     for ty in range(camy // TILE - 1, (camy + H) // TILE + 2):
         for tx in range(camx // TILE - 1, (camx + W) // TILE + 2):
             draw_tile(d, tx, ty, tx * TILE - camx, ty * TILE - camy, keys_open)
+    draw_atmosphere(d)
 
 # ---- bonecos top-down (espelham o firmware) ----
 def skull(d, x, y, direction="down", bone=BONE, eye=EYE, flame_top=True):
@@ -166,19 +259,21 @@ def skull(d, x, y, direction="down", bone=BONE, eye=EYE, flame_top=True):
         d.polygon([(x - 2, y - 6), (x + 2, y - 6), (x, y - 11)], fill=FLAME2)
 
 def vela(d, x, y, direction="down", walking=False, bob=0):
-    d.ellipse([x - 6, y - 1, x + 6, y + 3], fill=(14, 10, 24))
+    d.ellipse([x - 6, y - 1, x + 6, y + 3], fill=(6, 7, 8))
     sway = 1 if walking and bob else 0
     d.polygon([(x - 7 + sway, y + 1), (x + 7 - sway, y + 1), (x, y - 9 - bob)], fill=CLOAK)
     d.ellipse([x - 6, y - 10 - bob, x + 6, y - 2 - bob], fill=CLOAK)
+    d.line([(x - 7 + sway, y + 1), (x, y - 9 - bob)], fill=(62, 70, 64))
+    d.line([(x + 7 - sway, y + 1), (x, y - 9 - bob)], fill=(62, 70, 64))
     if direction == "up":
-        d.ellipse([x - 7, y - 16 - bob, x + 7, y - 6 - bob], fill=(64, 44, 98))
+        d.ellipse([x - 7, y - 16 - bob, x + 7, y - 6 - bob], fill=(36, 43, 41))
     skull(d, x, y - 12 - bob, direction)
 
 def ghost(d, x, y, guardian=False):
     y -= 6
-    body = (96, 74, 138) if guardian else GHOST
+    body = (49, 53, 58) if guardian else GHOST
     r = 11 if guardian else 8
-    d.ellipse([x - r + 2, y + r + 2, x + r - 2, y + r + 6], fill=(14, 10, 24))
+    d.ellipse([x - r + 2, y + r + 2, x + r - 2, y + r + 6], fill=(6, 7, 8))
     d.ellipse([x - r, y - r - 1, x + r, y + r + 1], fill=body)
     d.rectangle([x - r, y, x + r, y + r - 2], fill=body)
     for i in range(4):
@@ -196,26 +291,26 @@ def ghost(d, x, y, guardian=False):
                        (cx, y - r - 9)], fill=GOLD)
 
 def npc(d, x, y, idx):
-    robe = [(90, 60, 40), (40, 60, 90), (70, 44, 34)][idx]
-    d.ellipse([x - 6, y - 1, x + 6, y + 3], fill=(14, 10, 24))
+    robe = [(62, 44, 32), (34, 48, 56), (50, 36, 30)][idx]
+    d.ellipse([x - 6, y - 1, x + 6, y + 3], fill=(6, 7, 8))
     d.polygon([(x - 7, y + 1), (x + 7, y + 1), (x, y - 8)], fill=robe)
     d.ellipse([x - 6, y - 9, x + 6, y - 1], fill=robe)
     skull(d, x, y - 11, "down", BONE_D, FLAME, False)
     if idx == 0:
-        d.arc([x - 7, y - 17, x + 7, y - 7], 180, 360, fill=(150, 90, 60))
+        d.arc([x - 7, y - 17, x + 7, y - 7], 180, 360, fill=(110, 72, 48))
     elif idx == 1:
-        d.rectangle([x + 5, y - 4, x + 11, y], fill=(120, 40, 40))
+        d.rectangle([x + 5, y - 4, x + 11, y], fill=(92, 32, 32))
     else:
         d.line([(x + 6, y + 1), (x + 11, y - 8)], fill=BONE_D)
-        d.rectangle([x + 8, y - 11, x + 13, y - 7], fill=(120, 120, 130))
+        d.rectangle([x + 8, y - 11, x + 13, y - 7], fill=(92, 96, 94))
 
 def flame_soul(d, x, y):
-    d.ellipse([x - 4, y + 4, x + 4, y + 7], fill=(14, 10, 24))
+    d.ellipse([x - 4, y + 4, x + 4, y + 7], fill=(6, 7, 8))
     d.ellipse([x - 4, y - 10, x + 4, y + 2], fill=FLAME)
     d.ellipse([x - 2, y - 5, x + 2, y + 1], fill=BONE)
 
 def key_item(d, x, y, col=GOLD):
-    d.ellipse([x - 5, y + 3, x + 5, y + 6], fill=(14, 10, 24))
+    d.ellipse([x - 5, y + 3, x + 5, y + 6], fill=(6, 7, 8))
     d.ellipse([x - 8, y - 8, x, y], outline=col, width=2)
     d.line([(x, y - 4), (x + 9, y - 4)], fill=col, width=2)
     d.line([(x + 6, y - 4), (x + 6, y)], fill=col, width=2)
@@ -223,7 +318,7 @@ def key_item(d, x, y, col=GOLD):
 
 def sign_post(d, x, y):
     d.rectangle([x - 1, y - 8, x + 1, y], fill=TRUNK)
-    d.rounded_rectangle([x - 7, y - 15, x + 7, y - 7], 2, fill=(104, 74, 48))
+    d.rounded_rectangle([x - 7, y - 15, x + 7, y - 7], 2, fill=(72, 54, 38))
     d.line([(x - 5, y - 12), (x + 5, y - 12)], fill=BONE)
     d.line([(x - 5, y - 9), (x + 2, y - 9)], fill=BONE_D)
 
@@ -326,26 +421,26 @@ flame_soul(d, 168, 104); flame_soul(d, 88, 66)
 text(d, "CRYPTBOUND", 121, 25, BLACK, size=22)
 text(d, "CRYPTBOUND", 120, 24, size=22)
 text(d, "Souls of the Hollow Crypt", 120, 42, FLAME)
-d.rounded_rectangle([62, 52, 178, 128], 7, fill=PANEL, outline=(70, 56, 96))
+d.rounded_rectangle([62, 52, 178, 128], 7, fill=PANEL, outline=(58, 60, 58))
 for i, it in enumerate(["Continuar", "Novo jogo", "Capitulos", "Som: ON",
                         "WiFi controle: ON"]):
     y = 62 + i * 14
     if i == 0:
-        d.rounded_rectangle([68, y - 7, 172, y + 7], 4, fill=(70, 20, 30))
+        d.rounded_rectangle([68, y - 7, 172, y + 7], 4, fill=(62, 17, 21))
     text(d, it, 120, y, BONE if i == 0 else MUTED)
 text(d, "Celular: rede CRYPTBOUND-CTRL", 120, 130)
 save(img, "menu.png")
 
 img = Image.new("RGB", (W, H), BLACK); d = ImageDraw.Draw(img)
 draw_world(d, 20, 250)
-d.rounded_rectangle([16, 12, 224, 116], 8, fill=PANEL, outline=(70, 56, 96))
+d.rounded_rectangle([16, 12, 224, 116], 8, fill=PANEL, outline=(58, 60, 58))
 text(d, "Capitulos", 120, 28, size=14)
 for i, t in enumerate(["Capitulo 1 - O Despertar",
                        "Capitulo 2 - Alem da Porta de Pedra",
                        "Capitulo 3 - O Guardiao [trancado]"]):
     y = 56 + i * 22
     if i == 0:
-        d.rounded_rectangle([24, y - 9, 216, y + 9], 5, fill=(70, 20, 30))
+        d.rounded_rectangle([24, y - 9, 216, y + 9], 5, fill=(62, 17, 21))
     text(d, t, 120, y, BONE if i == 0 else MUTED)
 text(d, "BtnB troca   BtnA joga", 120, 128)
 save(img, "capitulos.png")
@@ -376,10 +471,10 @@ cutscene("final.png", "Final", "VELA: Boa noite, Guardiao.", (47, 20), outro=Tru
 # ---- minimapa do jogo + mapa do mundo inteiro ----
 def minimap_col(c):
     return {"#": WALL, "f": WALL, ",": GRASS, "+": PATH, "~": WATER,
-            "=": (104, 74, 48), "A": TREE, "D": BLOOD, "E": BLOOD,
+            "=": (72, 54, 38), "A": TREE, "D": BLOOD, "E": BLOOD,
             "@": GOLD}.get(c, FLOOR)
 
-img = Image.new("RGB", (W, H), (12, 9, 22)); d = ImageDraw.Draw(img)
+img = Image.new("RGB", (W, H), (7, 8, 9)); d = ImageDraw.Draw(img)
 text(d, "Mapa do Mundo - Cripta", 120, 8)
 for ty in range(40):
     for tx in range(64):
@@ -409,13 +504,13 @@ save(img, "mundo-completo.png", scale=2)
 
 # ---- fichas: personagens (Vela nas 4 direcoes) e itens ----
 def sheet(title, cards, name):
-    img = Image.new("RGB", (480, 300), (12, 9, 22)); d = ImageDraw.Draw(img)
+    img = Image.new("RGB", (480, 300), (7, 8, 9)); d = ImageDraw.Draw(img)
     text(d, title, 240, 24, size=17)
     for i, (label, sub, fn) in enumerate(cards):
         cx, cy = 16 + (i % 3) * 156, 48 + (i // 3) * 126
         d.rounded_rectangle([cx, cy, cx + 144, cy + 116], 10,
-                            fill=(24, 18, 42), outline=(70, 56, 96))
-        tile = Image.new("RGB", (56, 56), (24, 18, 42))
+                            fill=(16, 18, 18), outline=(58, 60, 58))
+        tile = Image.new("RGB", (56, 56), (16, 18, 18))
         fn(ImageDraw.Draw(tile))
         img.paste(tile.resize((96, 96), Image.NEAREST), (cx + 24, cy + 2))
         text(d, label, cx + 72, cy + 100, GOLD, size=10)
@@ -459,21 +554,21 @@ sheet("Itens e segredos", [
 ], "itens.png")
 
 # ---- controle pelo celular (mockup fiel ao gamepad web) ----
-img = Image.new("RGB", (480, 300), (10, 8, 20)); d = ImageDraw.Draw(img)
-d.rounded_rectangle([70, 14, 410, 286], 26, fill=(16, 12, 34),
-                    outline=(90, 76, 120), width=3)
+img = Image.new("RGB", (480, 300), (5, 6, 7)); d = ImageDraw.Draw(img)
+d.rounded_rectangle([70, 14, 410, 286], 26, fill=(10, 11, 12),
+                    outline=(70, 72, 68), width=3)
 text(d, "CRYPTBOUND", 240, 44, size=19)
 text(d, "Souls of the Hollow Crypt - controle", 240, 66, FLAME, size=10)
 text(d, "rede Wi-Fi: CRYPTBOUND-CTRL", 240, 84, MUTED, size=9)
 for (bx, by, lab) in [(150, 108, "^"), (104, 146, "<"),
                       (196, 146, ">"), (150, 184, "v")]:
-    d.rounded_rectangle([bx, by, bx + 40, by + 34], 9, fill=(52, 40, 66),
+    d.rounded_rectangle([bx, by, bx + 40, by + 34], 9, fill=(28, 30, 31),
                         outline=FLAME, width=2)
     text(d, lab, bx + 20, by + 17, size=14)
 for (bx, by, lab, col) in [(292, 158, "B", FLAME), (352, 128, "A", FLAME2)]:
-    d.ellipse([bx, by, bx + 52, by + 52], fill=(52, 40, 66), outline=col, width=3)
+    d.ellipse([bx, by, bx + 52, by + 52], fill=(28, 30, 31), outline=col, width=3)
     text(d, lab, bx + 26, by + 26, size=18)
-d.rounded_rectangle([176, 232, 304, 258], 9, fill=(52, 40, 66),
+d.rounded_rectangle([176, 232, 304, 258], 9, fill=(28, 30, 31),
                     outline=FLAME, width=2)
 text(d, "START / MAPA", 240, 245, size=11)
 text(d, "direcional explora - A interage/ataca - B anda", 240, 274, MUTED, size=9)
@@ -481,99 +576,99 @@ save(img, "controle-celular.png", scale=2)
 
 # ---- divisor + banner (SVG) ----
 (ASSETS / "divisor.svg").write_text('''<svg xmlns="http://www.w3.org/2000/svg" width="960" height="48" viewBox="0 0 960 48">
-<line x1="40" y1="24" x2="400" y2="24" stroke="#46385e" stroke-width="2"/>
-<line x1="560" y1="24" x2="920" y2="24" stroke="#46385e" stroke-width="2"/>
+<line x1="40" y1="24" x2="400" y2="24" stroke="#3a3c3a" stroke-width="2"/>
+<line x1="560" y1="24" x2="920" y2="24" stroke="#3a3c3a" stroke-width="2"/>
 <g transform="translate(480,24)">
-<ellipse cx="0" cy="-2" rx="17" ry="16" fill="#e8e0cd"/>
-<rect x="-9" y="10" width="18" height="8" fill="#e8e0cd"/>
-<circle cx="-6" cy="-2" r="4.5" fill="#08060e"/><circle cx="7" cy="-2" r="4.5" fill="#08060e"/>
-<circle cx="-6" cy="-2" r="1.8" fill="#ff3c30"/><circle cx="7" cy="-2" r="1.8" fill="#ff3c30"/>
-<polygon points="-5,-19 5,-19 0,-34" fill="#ffbe50"/>
+<ellipse cx="0" cy="-2" rx="17" ry="16" fill="#e2dac4"/>
+<rect x="-9" y="10" width="18" height="8" fill="#e2dac4"/>
+<circle cx="-6" cy="-2" r="4.5" fill="#050607"/><circle cx="7" cy="-2" r="4.5" fill="#050607"/>
+<circle cx="-6" cy="-2" r="1.8" fill="#e62a24"/><circle cx="7" cy="-2" r="1.8" fill="#e62a24"/>
+<polygon points="-5,-19 5,-19 0,-34" fill="#f2a63e"/>
 </g>
-<circle cx="420" cy="24" r="4" fill="#78dcff"/><circle cx="540" cy="24" r="4" fill="#78dcff"/>
+<circle cx="420" cy="24" r="4" fill="#69a8b0"/><circle cx="540" cy="24" r="4" fill="#69a8b0"/>
 </svg>
 ''')
 print("assets/divisor.svg")
 
 candles = "".join(
     f'<g transform="translate({x},{y})"><rect x="-3" y="0" width="6" height="26" '
-    f'fill="#968c7d"/><polygon points="-6,0 6,0 0,-20" fill="#ffbe50"/>'
-    f'<circle cx="0" cy="-6" r="16" fill="#ffbe50" opacity="0.14"/></g>'
+    f'fill="#848074"/><polygon points="-6,0 6,0 0,-20" fill="#f2a63e"/>'
+    f'<circle cx="0" cy="-6" r="16" fill="#f2a63e" opacity="0.14"/></g>'
     for (x, y) in [(70, 330), (150, 356), (1050, 330), (1130, 356),
                    (250, 372), (950, 372)])
 souls = "".join(
     f'<g transform="translate({x},{y})" opacity="0.9">'
-    f'<ellipse cx="0" cy="0" rx="9" ry="14" fill="#78dcff"/>'
-    f'<ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e8e0cd"/></g>'
+    f'<ellipse cx="0" cy="0" rx="9" ry="14" fill="#69a8b0"/>'
+    f'<ellipse cx="0" cy="5" rx="4.5" ry="7" fill="#e2dac4"/></g>'
     for (x, y) in [(330, 120), (880, 96), (420, 70), (790, 150), (600, 58)])
 tombs = "".join(
     f'<g transform="translate({x},392)"><rect x="-26" y="-64" width="52" '
-    f'height="64" rx="24" fill="#1c1830"/><path d="M0 -44 v18 M-9 -36 h18" '
-    f'stroke="#8c8096" stroke-width="3"/></g>'
+    f'height="64" rx="24" fill="#141616"/><path d="M0 -44 v18 M-9 -36 h18" '
+    f'stroke="#7e7e76" stroke-width="3"/></g>'
     for x in (210, 420, 780, 990))
 arches = "".join(
     f'<path d="M{x} 392 V150 Q{x+70} 70 {x+140} 150 V392" fill="none" '
-    f'stroke="#241c3e" stroke-width="16"/>'
+    f'stroke="#171918" stroke-width="16"/>'
     for x in (30, 360, 690))
 (ASSETS / "banner.svg").write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420">
 <defs>
 <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="#0a0818"/><stop offset="0.55" stop-color="#1c1232"/>
-<stop offset="1" stop-color="#341c40"/></linearGradient>
+<stop offset="0" stop-color="#030404"/><stop offset="0.55" stop-color="#0b0d0c"/>
+<stop offset="1" stop-color="#101511"/></linearGradient>
 <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
-<stop offset="0" stop-color="#78dcff" stop-opacity="0.20"/>
-<stop offset="1" stop-color="#78dcff" stop-opacity="0"/></radialGradient>
+<stop offset="0" stop-color="#69a8b0" stop-opacity="0.20"/>
+<stop offset="1" stop-color="#69a8b0" stop-opacity="0"/></radialGradient>
 <linearGradient id="title" x1="0" y1="0" x2="0" y2="1">
-<stop offset="0" stop-color="#fff8e6"/><stop offset="0.55" stop-color="#e8e0cd"/>
+<stop offset="0" stop-color="#fff8e6"/><stop offset="0.55" stop-color="#e2dac4"/>
 <stop offset="1" stop-color="#b8a888"/></linearGradient>
 </defs>
 <rect width="1200" height="420" fill="url(#sky)"/>
 <rect width="1200" height="420" fill="url(#glow)"/>
-<circle cx="1064" cy="74" r="42" fill="#dcd6be"/>
-<circle cx="1042" cy="60" r="38" fill="#100c22"/>
+<circle cx="1064" cy="74" r="42" fill="#c9c2aa"/>
+<circle cx="1042" cy="60" r="38" fill="#070808"/>
 {arches}
 {souls}
 {tombs}
-<rect y="392" width="1200" height="28" fill="#2c203e"/>
-<rect y="392" width="1200" height="3" fill="#78dcff"/>
+<rect y="392" width="1200" height="28" fill="#111312"/>
+<rect y="392" width="1200" height="3" fill="#69a8b0"/>
 {candles}
 <g transform="translate(196,238)">
-<polygon points="-52,154 58,154 0,26" fill="#342252"/>
-<polygon points="-52,154 58,154 0,26" fill="none" stroke="#46385e" stroke-width="3"/>
-<ellipse cx="0" cy="8" rx="46" ry="46" fill="#e8e0cd"/>
-<rect x="-26" y="42" width="52" height="24" fill="#e8e0cd"/>
-<path d="M-14 48 v14 M0 48 v14 M14 48 v14" stroke="#968c7d" stroke-width="4"/>
-<circle cx="-18" cy="8" r="12" fill="#08060e"/><circle cx="20" cy="8" r="12" fill="#08060e"/>
-<circle cx="-15" cy="8" r="4.5" fill="#ff3c30"/><circle cx="23" cy="8" r="4.5" fill="#ff3c30"/>
-<polygon points="-4,26 6,26 1,38" fill="#08060e"/>
-<polygon points="-12,-40 12,-40 0,-86" fill="#ffbe50"/>
-<circle cx="0" cy="-52" r="26" fill="#ffbe50" opacity="0.16"/>
+<polygon points="-52,154 58,154 0,26" fill="#171c1a"/>
+<polygon points="-52,154 58,154 0,26" fill="none" stroke="#3a3c3a" stroke-width="3"/>
+<ellipse cx="0" cy="8" rx="46" ry="46" fill="#e2dac4"/>
+<rect x="-26" y="42" width="52" height="24" fill="#e2dac4"/>
+<path d="M-14 48 v14 M0 48 v14 M14 48 v14" stroke="#848074" stroke-width="4"/>
+<circle cx="-18" cy="8" r="12" fill="#050607"/><circle cx="20" cy="8" r="12" fill="#050607"/>
+<circle cx="-15" cy="8" r="4.5" fill="#e62a24"/><circle cx="23" cy="8" r="4.5" fill="#e62a24"/>
+<polygon points="-4,26 6,26 1,38" fill="#050607"/>
+<polygon points="-12,-40 12,-40 0,-86" fill="#f2a63e"/>
+<circle cx="0" cy="-52" r="26" fill="#f2a63e" opacity="0.16"/>
 </g>
 <g transform="translate(1004,222)" opacity="0.95">
-<ellipse cx="0" cy="0" rx="56" ry="64" fill="#5a448a"/>
-<rect x="-56" y="0" width="112" height="58" fill="#5a448a"/>
-<polygon points="-56,58 -28,58 -42,78" fill="#5a448a"/>
-<polygon points="-28,58 0,58 -14,78" fill="#5a448a"/>
-<polygon points="0,58 28,58 14,78" fill="#5a448a"/>
-<polygon points="28,58 56,58 42,78" fill="#5a448a"/>
-<circle cx="-24" cy="-12" r="9" fill="#08060e"/><circle cx="24" cy="-12" r="9" fill="#08060e"/>
-<circle cx="-24" cy="-12" r="3.5" fill="#ff3c30"/><circle cx="24" cy="-12" r="3.5" fill="#ff3c30"/>
-<ellipse cx="0" cy="16" rx="8" ry="13" fill="#08060e"/>
-<polygon points="-36,-66 -12,-66 -24,-106" fill="#f0c85a"/>
-<polygon points="-12,-66 12,-66 0,-116" fill="#f0c85a"/>
-<polygon points="12,-66 36,-66 24,-106" fill="#f0c85a"/>
+<ellipse cx="0" cy="0" rx="56" ry="64" fill="#31363a"/>
+<rect x="-56" y="0" width="112" height="58" fill="#31363a"/>
+<polygon points="-56,58 -28,58 -42,78" fill="#31363a"/>
+<polygon points="-28,58 0,58 -14,78" fill="#31363a"/>
+<polygon points="0,58 28,58 14,78" fill="#31363a"/>
+<polygon points="28,58 56,58 42,78" fill="#31363a"/>
+<circle cx="-24" cy="-12" r="9" fill="#050607"/><circle cx="24" cy="-12" r="9" fill="#050607"/>
+<circle cx="-24" cy="-12" r="3.5" fill="#e62a24"/><circle cx="24" cy="-12" r="3.5" fill="#e62a24"/>
+<ellipse cx="0" cy="16" rx="8" ry="13" fill="#050607"/>
+<polygon points="-36,-66 -12,-66 -24,-106" fill="#c69a42"/>
+<polygon points="-12,-66 12,-66 0,-116" fill="#c69a42"/>
+<polygon points="12,-66 36,-66 24,-106" fill="#c69a42"/>
 </g>
 <text x="600" y="196" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif"
  font-size="104" font-weight="bold" fill="url(#title)" letter-spacing="8">CRYPTBOUND</text>
-<line x1="330" y1="226" x2="540" y2="226" stroke="#78dcff" stroke-width="2"/>
-<line x1="660" y1="226" x2="870" y2="226" stroke="#78dcff" stroke-width="2"/>
-<circle cx="600" cy="226" r="6" fill="#ffbe50"/>
+<line x1="330" y1="226" x2="540" y2="226" stroke="#69a8b0" stroke-width="2"/>
+<line x1="660" y1="226" x2="870" y2="226" stroke="#69a8b0" stroke-width="2"/>
+<circle cx="600" cy="226" r="6" fill="#f2a63e"/>
 <text x="600" y="272" text-anchor="middle" font-family="Georgia, serif" font-size="38"
- font-style="italic" fill="#78dcff">Souls of the Hollow Crypt</text>
+ font-style="italic" fill="#69a8b0">Souls of the Hollow Crypt</text>
 <text x="600" y="326" text-anchor="middle" font-family="monospace" font-size="22"
- fill="#c9bdd6">mundo aberto top-down para M5StickS3</text>
+ fill="#b8b4a6">mundo aberto top-down para M5StickS3</text>
 <text x="600" y="360" text-anchor="middle" font-family="monospace" font-size="17"
- fill="#8c8096">64x40 tiles - 10 regioes - 3 capitulos - 14 almas - controle pelo celular</text>
+ fill="#7e7e76">64x40 tiles - 10 regioes - 3 capitulos - 14 almas - controle pelo celular</text>
 </svg>
 ''')
 print("assets/banner.svg")
