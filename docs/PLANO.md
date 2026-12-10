@@ -5,7 +5,33 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.2.1 — 2026-12-10, cenário dark)
+## Estado atual (v0.3.0 — 2026-12-10, trilha de respeito + loading)
+
+A v0.3.0 trouxe a trilha sonora completa e o loading cinematográfico,
+a pedido do Raphael ("trilha sonora de respeito", "loading de respeito",
+"vídeo com player integrado do loading até o menu, com os sons"):
+
+- [x] Sequenciador musical próprio não-bloqueante (millis), 6 vozes/canais
+      do M5.Speaker: órgão, baixo, arpejo, sino/caixa de música, pad, pulso
+- [x] Tema do menu em ré menor (~62s: intro de sino + tema + variação),
+      exploração esparsa com camadas por capítulo, tensão do Guardião
+      (pedal + coração + trítono), cutscene em caixa de música, final em
+      ré maior e intro sincronizada do loading
+- [x] Fanfarras (alma, chave, segredo, capítulo, morte) por cima do tema,
+      com retomada; trocas de tema na fronteira do compasso
+- [x] SFX em sequências: passos, virar, ataque, dano, diálogo com tom por
+      personagem/linha, placa, portas (trancada/abrir), altar, mapa, menu
+- [x] Loading de boot cinematográfico (~7,2s, BtnA pula após 2,6s): olhos
+      no escuro, título letra a letra, velas, Vela andando na barra, etapas
+      reais (mundo/almas/trilha/Wi-Fi) e dicas rotativas; loading curto em
+      continuar/novo jogo/capítulo
+- [x] `scripts/gen_music.py` como fonte única das notas: gera as tabelas do
+      firmware e o preview em áudio sintetizado (não é gravação do aparelho)
+- [x] `assets/loading.png`/`loading.gif` no README e vídeo
+      `assets/loading-menu.mp4` (loading → menu com navegação e som) para
+      player embutido via anexo do GitHub
+
+### v0.2.1 — cenário dark
 
 A v0.2.1 trocou a paleta roxa por um visual bem mais dark/macabro, a pedido
 do Raphael: pedra carvão, cinzas, musgo morto, azul-noite dessaturado na
@@ -64,7 +90,8 @@ Zelda/Pokémon clássicos:
 - [ ] Ataque carregado segurando BtnA
 
 ### Áudio e visual
-- [ ] Tema por zona (variação da trilha nos capítulos 2 e 3)
+- [x] Tema por zona (exploração ganha camadas nos capítulos 2 e 3 — v0.3.0)
+- [ ] Sino da torre ao completar as 14 almas (final verdadeiro)
 - [ ] Poeira ambiente e morcegos ao fundo das regiões
 - [ ] Tela de título animada (almas subindo sobre o cemitério)
 
