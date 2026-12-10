@@ -1,26 +1,34 @@
 // ============================================================
-//  CRYPTBOUND - A Cripta das Almas
-//  Jogo 2D modo historia, com MAPA exploravel, para o
-//  M5StickS3 (ESP32-S3, tela 240x135 landscape, 2 botoes).
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.2.0)
+//  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
+//  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
-//  A caveirinha Vela acorda numa cripta onde o Guardiao do
-//  Silencio apagou todas as almas. Explore 10 salas ligadas
-//  em 3 zonas (capitulos), reacenda as chamas escondidas,
-//  ache as chaves, converse com os mortos e chegue ao trono.
+//  A caveirinha Vela acorda num cemiterio onde o Guardiao do
+//  Silencio apagou todas as almas. Explore um mapa continuo
+//  de 64x40 tiles (1024x640 px) com camera que segue a Vela:
+//  cemiterio, tumulo secreto, bosque, salao das velas,
+//  biblioteca morta, praca das velas, poco das almas,
+//  santuario, antecamara e o trono. Sem telas de fase: anda
+//  para onde quiser, fuca segredos, conversa com os mortos,
+//  acha as 2 chaves e reacende as 14 chamas das almas.
 //
-//  Controles (pensados para 2 botoes):
-//    Segurar BtnB ....... andar (na direcao que Vela olha)
-//    Toque duplo BtnB ... virar de direcao
-//    BtnA ............... pular (2x no ar = pulo duplo)
-//    Pular num fantasma . derrota o fantasma e quica
-//    Segurar A+B ........ abrir o mapa da cripta
+//  Controles fisicos (2 botoes):
+//    Toque no BtnB ...... virar 90 graus (sentido horario)
+//    Segurar BtnB ....... andar na direcao que a Vela olha
+//    BtnA ............... interagir (NPC/placa/altar) ou
+//                         atacar com a chama (fantasma)
+//    Segurar A+B ........ abrir o mapa do mundo
 //    Nos dialogos ....... BtnA avanca
+//  Controle pelo celular (AP CRYPTBOUND-CTRL, portal cativo):
+//    direcional move em 8 direcoes, A interage/ataca,
+//    B anda na direcao que olha, START abre o mapa.
+//    Sem celular/Wi-Fi, os botoes fisicos fazem tudo.
 //
-//  Trilha original em re menor no menu/mapa + efeitos no jogo,
-//  sintetizados com M5.Speaker.tone. Arte, historia, mapa e
+//  Trilha original em re menor no menu/mapa/cutscenes + SFX
+//  sintetizados (M5.Speaker.tone). Arte, historia, mundo e
 //  personagens 100% originais, desenhados por codigo.
-//  Progresso salvo em NVS: sala, chamas, chaves, salas
-//  visitadas, zona liberada e som.
+//  Save em NVS: posicao, direcao, almas, chaves, regioes
+//  visitadas, zona liberada, som e Wi-Fi.
 // ============================================================
 
 #include <M5Unified.h>
@@ -34,42 +42,34 @@
 // ---------- Tipos (antes de qualquer funcao: licao do .ino) ----------
 enum GameState {
   ST_MENU, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
-  ST_DIALOG, ST_DEAD, ST_CLEAR, ST_ENDING
+  ST_DIALOG, ST_DEAD
 };
+enum Dir { DIR_DOWN = 0, DIR_LEFT = 1, DIR_UP = 2, DIR_RIGHT = 3 };
 
-struct Platform { int16_t x, y, w; };
-struct Spike    { int16_t x, w; };
-struct Flame    { int16_t x, y; uint8_t id; };       // id global p/ save
-struct Ghost    { float x, y, x0, x1, speed; int8_t dir; bool alive; };
 struct Note     { float freq; uint16_t durMs; uint16_t gapMs; };
 struct Particle { float x, y, vx, vy; uint16_t col; uint8_t life; };
-
-struct RoomDef {
-  const char* name;
-  uint8_t zone;              // 0,1,2 = capitulo
-  int8_t gx, gy;             // posicao no minimapa
-  int8_t left, right, up, down;  // salas vizinhas (-1 = parede)
-  int8_t lockKey;            // chave necessaria p/ ENTRAR (-1 nenhuma)
-  uint16_t skyTop, skyBot, groundCol, accentCol;
-};
+struct FlameDef { int8_t tx, ty; };
+struct NpcDef   { int8_t tx, ty; const char* name; const char* lines[4]; };
+struct SignDef  { int8_t tx, ty; const char* title; const char* lines[4]; };
+struct Ghost    { float x, y, hx, hy; int8_t dir; bool alive, guardian;
+                  unsigned long nextTurnMs; };
+struct Region   { const char* name; int8_t x0, y0, x1, y1; uint8_t zone; };
 
 // ---------- Constantes ----------
 static const int SCR_W = 240;
 static const int SCR_H = 135;
-static const int GROUND_Y = 116;
-static const int ROOM_W = 480;
-static const float GRAVITY = 0.55f;
-static const float JUMP_V = -7.6f;
-static const float WALK_V = 1.7f;
-static const int N_ROOMS = 10;
+static const int TILE = 16;
+static const int MAP_W = 64;
+static const int MAP_H = 40;
+static const int WORLD_W = MAP_W * TILE;   // 1024
+static const int WORLD_H = MAP_H * TILE;   // 640
 static const int N_ZONES = 3;
-static const int MAX_PLAT = 10;
-static const int MAX_SPIKE = 5;
-static const int MAX_FLAME = 4;
-static const int MAX_GHOST = 4;
-static const int MAX_PART = 28;
+static const int N_REGIONS = 10;
 static const int TOTAL_FLAMES = 14;
 static const int FLAMES_FOR_THRONE = 8;
+static const int MAX_GHOST = 9;
+static const int MAX_PART = 32;
+static const float WALK_V = 1.55f;
 
 #define RGB565(r, g, b) \
   ((uint16_t)(((r) & 0xF8) << 8 | ((g) & 0xFC) << 3 | ((b) >> 3)))
@@ -84,50 +84,97 @@ static const uint16_t C_GHOST  = RGB565(170, 200, 230);
 static const uint16_t C_MUTED  = RGB565(140, 128, 150);
 static const uint16_t C_GOLD   = RGB565(240, 200, 90);
 static const uint16_t C_CLOAK  = RGB565(52, 34, 82);
+static const uint16_t C_GRASS  = RGB565(34, 52, 44);
+static const uint16_t C_GRASS2 = RGB565(28, 44, 38);
+static const uint16_t C_FLOOR  = RGB565(52, 42, 68);
+static const uint16_t C_FLOOR2 = RGB565(46, 37, 60);
+static const uint16_t C_PATH   = RGB565(96, 78, 66);
+static const uint16_t C_WALL   = RGB565(72, 58, 96);
+static const uint16_t C_WALL_D = RGB565(40, 30, 58);
+static const uint16_t C_WATER  = RGB565(24, 52, 96);
+static const uint16_t C_WATER2 = RGB565(36, 76, 128);
+static const uint16_t C_TREE   = RGB565(26, 70, 52);
+static const uint16_t C_TREE2  = RGB565(36, 92, 64);
+static const uint16_t C_TRUNK  = RGB565(74, 50, 36);
 
-// ---------- O mapa da cripta ----------
-//  [2 Tumulo Secreto]   [5 Biblioteca]  [7 Santuario]
-//  [0 Entrada][1 Salao][3 Porta][4 Corredor][6 Poco][8 Antecamara][9 Trono]
-static const RoomDef ROOMS[N_ROOMS] = {
-  // nome              zona gx gy  L   R   U   D  chave  cores
-  {"Entrada da Cripta", 0, 0, 1, -1,  1, -1, -1, -1,
-   RGB565(16,12,34), RGB565(38,24,54), RGB565(52,40,66), C_FLAME},
-  {"Salao das Velas",   0, 1, 1,  0,  3,  2, -1, -1,
-   RGB565(18,12,36), RGB565(44,26,56), RGB565(56,42,68), C_FLAME2},
-  {"Tumulo Secreto",    0, 1, 0, -1, -1, -1,  1, -1,
-   RGB565(10,10,26), RGB565(30,20,44), RGB565(44,34,58), C_GOLD},
-  {"Porta de Pedra",    0, 2, 1,  1,  4, -1, -1,  0,
-   RGB565(20,12,30), RGB565(46,26,48), RGB565(58,40,60), C_FLAME},
-  {"Corredor das Velas",1, 3, 1,  3,  6,  5, -1, -1,
-   RGB565(26,10,22), RGB565(58,22,38), RGB565(66,36,44), C_FLAME2},
-  {"Biblioteca Morta",  1, 3, 0, -1, -1, -1,  4, -1,
-   RGB565(14,16,30), RGB565(34,30,52), RGB565(48,42,62), C_FLAME},
-  {"Poco das Almas",    1, 4, 1,  4,  8,  7, -1, -1,
-   RGB565(10,14,28), RGB565(28,30,52), RGB565(42,44,64), C_FLAME},
-  {"Santuario",         1, 4, 0, -1, -1, -1,  6, -1,
-   RGB565(22,14,30), RGB565(52,30,50), RGB565(62,42,60), C_GOLD},
-  {"Antecamara",        2, 5, 1,  6,  9, -1, -1,  1,
-   RGB565(12,8,24),  RGB565(36,16,40), RGB565(48,34,58), C_EYE},
-  {"Trono do Guardiao", 2, 6, 1,  8, -1, -1, -1, -1,
-   RGB565(8,8,20),   RGB565(30,14,34), RGB565(40,30,52), C_EYE},
+// ---------- O mundo (64x40 tiles, continuo, sem fases) ----------
+//  # parede   . piso da cripta   , grama do cemiterio   + caminho
+//  A arvore   t tumulo   B estante   C vela   P pilar   ^ espinhos
+//  ~ agua     = ponte    o arco aberto   f parede falsa (segredo)
+//  D porta da chave de pedra   E porta da chave do silencio   @ altar
+static const char* WORLD[MAP_H] = {
+  "################################################################",
+  "#,,,,,,,,,,,,,#,,,,,,#..............#........#........#........#",
+  "#,............#,,,,,,#..............#........#........#........#",
+  "#,............#,A,,,,#..............#........#........#........#",
+  "#,............#,A,,,,#..BBBB.BBB.BB.#.C....C.#........#........#",
+  "#,##f##.......#,,,,,,#..............#........#........#........#",
+  "#,............#,,,,A,#..............#.C....C.#........#...A....#",
+  "#,............#,,,,,,#..............#........#........#........#",
+  "#,............#,,,,,,#..BBBB.BBB.BB.#.C....C.#..A.....#........#",
+  "#,............#,A,,,,#..............#........#........#........#",
+  "#,............#,,,,A,#..............#.C....C.#..P...P.#..P.....#",
+  "#,............#,,,,,,#..............#........#........#........#",
+  "#######o#######......########o##########o#####........#........#",
+  "#,,,,,,+,,,#######o###,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,,,,,+,,,#.........#,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,A,,,+,,,#.........#,,,,,,,+,,,,,,,,,,+,,,,#...t....#........#",
+  "#,,,,,,+,A,#.C.....C.#,,A,,,,+,,,,,,,,,,+,A,,#........#........#",
+  "#,,,,A,+,,,#......t..#,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,,,,,+,,,#.........#,,,t,,,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,,,,,+^^,#.C.....C.#,,,,,,,+,,,,,,,,,,+,,,,#........o.....C..#",
+  "#,+++++++++++++++++++D+++++++++++++++++++++++E++++++++++++++@++#",
+  "#,,,,,,,,,,#.........#,,,,,,,,,,,,+,,,,,,,,,,#........o.....C..#",
+  "#,,,t,,,,,,o.........#,,,,,,,,,,,,+,,,,,,,,,,#........#........#",
+  "#,,,,,,,,,,#.........#,,,,,,,,,,,,+,,,,,,t,,,#........#........#",
+  "#,,,,,,,,,,#.........#,,,,A,,,,,,,+,,,,,,,,,,#....^^..#........#",
+  "#,,,,,,,,,,#.C.....C.#,,,,,,,,^^,,+,,,,,,,,A,#........#........#",
+  "#,,A,,,,,,,#.........#,,,,,,,,,,,,+,,,,^,,,,,#........#........#",
+  "#,,,,,,,t,,#.........#............+..........#......t.#........#",
+  "#,,,,,,,,,,#.C.t...C.#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,,,,,,,#.........#.....~~~~~~.=.~~~~~~...#........#........#",
+  "#,,,,,A,,,,#.........#.....~~~~~~.=.~~~~~~...#..P...P.#..P.....#",
+  "#,,,,,,,,,,,,,,,,,,,,#.....~~~~~~.=.~~~~~~...#........#........#",
+  "#,,,,,,,,,,,,,,,,,,,,#.....===============...#....A...#........#",
+  "#,,,,,,,,,t,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,t,,,,,,,,,,,A,,,#..A..~~~~~~~=~~~~~~~...#........#.....A..#",
+  "#,,,,,,,,,,,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,,,,,,,,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,,,,,,,,,,,,,,,,,#.......................#........#........#",
+  "#,,,,,,,,,,,,,,,,,,,,#.......................#........#........#",
+  "################################################################",
+};
+
+static const Region REGIONS[N_REGIONS] = {
+  // nome                x0  y0  x1  y1 zona   (ordem = prioridade)
+  {"Tumulo Secreto",      1,  1, 13, 11, 0},
+  {"Bosque Secreto",     15,  1, 20, 12, 0},
+  {"Salao das Velas",    11, 13, 20, 30, 0},
+  {"Cemiterio",           1,  1, 20, 38, 0},
+  {"Biblioteca Morta",   22,  1, 35, 11, 1},
+  {"Santuario",          37,  1, 44, 11, 1},
+  {"Poco das Almas",     22, 27, 44, 38, 1},
+  {"Praca das Velas",    22,  1, 44, 38, 1},
+  {"Trono do Guardiao",  55,  1, 62, 38, 2},
+  {"Antecamara",         46,  1, 62, 38, 2},
 };
 static const char* ZONE_TITLE[N_ZONES] = {
   "Capitulo 1 - O Despertar",
-  "Capitulo 2 - Corredor das Velas",
+  "Capitulo 2 - Alem da Porta de Pedra",
   "Capitulo 3 - O Guardiao",
 };
-static const uint8_t ZONE_START[N_ZONES] = {0, 4, 8};
+// ponto de entrada de cada capitulo (tile)
+static const int8_t ZONE_SPAWN[N_ZONES][2] = {{3, 20}, {23, 20}, {47, 20}};
 
-// Cutscenes de abertura de cada zona (BtnA avanca)
 static const char* INTRO[N_ZONES][5] = {
   { "VELA: ...onde estou?",
     "VELA: As almas da cripta",
     "apagaram. Todas elas.",
     "VELA: Vou reacender cada",
     "chama. Uma por uma." },
-  { "VELA: O corredor das velas.",
-    "VELA: Antes, mil chamas",
-    "dancavam aqui.",
+  { "VELA: Alem da porta de pedra...",
+    "VELA: A praca das velas.",
+    "Antes, mil chamas dancavam aqui.",
     "VELA: Agora so restam",
     "fantasmas famintos..." },
   { "GUARDIAO: Quem ousa acender",
@@ -144,60 +191,85 @@ static const char* OUTRO[5] = {
   "VELA: Boa noite, Guardiao.",
 };
 
-// NPCs: sala, posicao x, nome e falas
-struct NpcDef { int8_t room; int16_t x; const char* name; const char* lines[4]; };
+// 14 chamas das almas (id = indice, p/ save)
+static const FlameDef FLAMES[TOTAL_FLAMES] = {
+  {3, 35}, {9, 14}, {18, 3}, {3, 2}, {17, 36},          // capitulo 1
+  {24, 14}, {34, 30}, {29, 6}, {42, 35}, {40, 10}, {43, 14},  // capitulo 2
+  {49, 35}, {58, 4}, {61, 36},                          // capitulo 3
+};
+// chaves: 0 = pedra (tumulo), 1 = silencio (santuario)
+static const int8_t KEY_TILE[2][2] = {{10, 3}, {40, 3}};
+
 static const NpcDef NPCS[3] = {
-  {1, 120, "VELA ANCIA",
+  {16, 22, "VELA ANCIA",
    {"VELA ANCIA: Pequena Vela...",
-    "A chave de pedra dorme",
-    "no tumulo acima do salao.",
-    "Suba pelas plataformas!"}},
-  {5, 240, "BIBLIOTECARIO",
+    "A chave de pedra dorme no",
+    "tumulo, a noroeste daqui.",
+    "E dizem que ha um bosque ao norte..."}},
+  {31, 10, "BIBLIOTECARIO",
    {"BIBLIOTECARIO: Shhh...",
-    "O Santuario guarda a chave",
-    "do silencio, sobre o Poco.",
-    "E junte almas, muitas almas."}},
-  {8, 150, "FERREIRO DE OSSOS",
+    "O Santuario, a nordeste, guarda",
+    "a chave do silencio.",
+    "E junte almas. Muitas almas."}},
+  {50, 18, "FERREIRO DE OSSOS",
    {"FERREIRO: O Guardiao teme",
     "chamas acesas, garota.",
-    "Leve 8 almas ao trono",
-    "e ele nao te apaga."}},
+    "Leve 8 almas ao altar do trono,",
+    "a leste, e ele nao te apaga."}},
+};
+static const SignDef SIGNS[3] = {
+  {5, 19, "PLACA DO CEMITERIO",
+   {"\"Aqui dormem os que",
+    "ainda esperam uma chama.\"",
+    "BtnB gira, segurar anda.",
+    "BtnA conversa e ataca."}},
+  {23, 19, "PLACA DA PRACA",
+   {"\"Praca das Velas.",
+    "Biblioteca ao norte,",
+    "Poco das Almas ao sul,",
+    "Santuario a nordeste.\""}},
+  {47, 19, "PLACA DA ANTECAMARA",
+   {"\"Silencio alem desta porta.",
+    "O Guardiao nao dorme.",
+    "Traga almas ao altar,",
+    "ou nao traga nada.\""}},
+};
+// fantasmas: tile de origem (o ultimo e o Guardiao, no trono)
+static const int8_t GHOST_HOME[MAX_GHOST][2] = {
+  {17, 25}, {7, 31}, {26, 22}, {39, 18}, {34, 35},
+  {41, 6}, {50, 28}, {58, 28}, {58, 20},
 };
 
 // ---------- Estado ----------
 static Preferences prefs;
 static GameState state = ST_MENU;
 static uint8_t menuSel = 0, chapterSel = 0;
-static uint8_t room = 0;
 static uint8_t unlockedZone = 0;
 static bool finished = false, soundOn = true, wifiOn = true;
-static uint32_t flamesMask = 0;    // bit por chama (id global)
-static uint8_t keysMask = 0;       // bit por chave
-static uint16_t visitedMask = 0;   // bit por sala
+static uint32_t flamesMask = 0;
+static uint8_t keysMask = 0;
+static uint16_t visitedMask = 0;   // bit por regiao
 static uint8_t cutLine = 0;
 static bool cutIsOutro = false;
-static int8_t dialogNpc = -1;
+static int8_t dialogKind = -1;     // 0 = NPC, 1 = placa
+static int8_t dialogIdx = -1;
 static uint8_t dialogLine = 0;
 static unsigned long stateMs = 0;
-static char toast[40] = "";
+static char toast[44] = "";
 static unsigned long toastUntil = 0;
 
-// Jogador
-static float px, py, vy;
-static int8_t facing = 1;
-static uint8_t jumps = 0;
+// Jogador (posicao em px do mundo, centro do boneco)
+static float px, py;
+static Dir facing = DIR_RIGHT;
 static int8_t lives = 3;
-static float camX = 0;
-static unsigned long hurtUntil = 0, lastBTapMs = 0, bothHeldSince = 0;
-static bool wasGrounded = true;
-
-// Conteudo da sala atual
-static Platform plats[MAX_PLAT];  static uint8_t nPlats = 0;
-static Spike spikes[MAX_SPIKE];   static uint8_t nSpikes = 0;
-static Flame flames[MAX_FLAME];   static uint8_t nFlames = 0;
-static Ghost ghosts[MAX_GHOST];   static uint8_t nGhosts = 0;
-static int16_t keyX = -1;         // chave nesta sala (-1 nenhuma)
-static int8_t keyId = -1;
+static float camX = 0, camY = 0;
+static bool walkingNow = false;
+static unsigned long hurtUntil = 0, swingUntil = 0, bothHeldSince = 0;
+static unsigned long bDownMs = 0;
+static bool bWasHeld = false;
+static int8_t curRegion = -1;
+static uint8_t curZone = 0;
+static Ghost ghosts[MAX_GHOST];
 static Particle parts[MAX_PART];
 
 // ---------- Controle pelo celular (AP + portal cativo) ----------
@@ -207,12 +279,12 @@ static Particle parts[MAX_PART];
 static DNSServer dnsServer;
 static WebServer webServer(80);
 static bool wifiRunning = false;
-// botoes virtuais (celular): estado + borda de subida
 static bool vLeft=false, vRight=false, vUp=false, vDown=false;
 static bool vA=false, vB=false, vStart=false;
-static bool inA=false, inB=false;        // bordas combinadas (fisico+celular)
-static bool prevVA=false, prevVB=false, prevVStart=false;
-static bool prevVUp=false, prevVDown=false;
+static bool heldA=false, heldB=false;          // fisico + celular
+static bool inA=false, inB=false;              // bordas de subida
+static bool prevHeldA=false, prevHeldB=false;
+static bool prevVUp=false, prevVDown=false, prevVStart=false;
 static bool inUp=false, inDown=false, inStart=false;
 
 static const char GAMEPAD_HTML[] PROGMEM = R"HTML(
@@ -246,7 +318,7 @@ small{color:#8c8096;margin-top:10px}
 <div class="btn round" id="a" data-b="a">A</div></div>
 </div>
 <div class="btn" id="start" data-b="start">START / MAPA</div>
-<small>A pula - B anda - direcional move a Vela</small>
+<small>direcional explora - A interage/ataca - B anda</small>
 <script>
 function send(b,s){fetch('/input?b='+b+'&s='+s).catch(function(){});}
 document.querySelectorAll('.btn').forEach(function(el){
@@ -272,9 +344,7 @@ static void handleInput() {
   else if (b == "start") vStart = s;
   webServer.send(200, "text/plain", "ok");
 }
-static void handleRoot() {
-  webServer.send_P(200, "text/html", GAMEPAD_HTML);
-}
+static void handleRoot() { webServer.send_P(200, "text/html", GAMEPAD_HTML); }
 static void handleNotFound() {  // portal cativo: tudo cai no controle
   webServer.sendHeader("Location", "http://192.168.4.1/", true);
   webServer.send(302, "text/plain", "");
@@ -304,15 +374,16 @@ static void wifiTick() {
   dnsServer.processNextRequest();
   webServer.handleClient();
 }
-// Combina botoes fisicos + celular numa camada so de input.
 static void pollInput() {
-  inA = M5.BtnA.wasPressed() || (vA && !prevVA) || (vUp && !prevVUp && state != ST_MENU && state != ST_CHAPTERS);
-  inB = M5.BtnB.wasPressed() || (vB && !prevVB);
-  inUp = (vUp && !prevVUp);
-  inDown = (vDown && !prevVDown);
-  inStart = (vStart && !prevVStart);
-  prevVA = vA; prevVB = vB; prevVStart = vStart;
-  prevVUp = vUp; prevVDown = vDown;
+  heldA = M5.BtnA.isPressed() || vA;
+  heldB = M5.BtnB.isPressed() || vB;
+  inA = heldA && !prevHeldA;
+  inB = heldB && !prevHeldB;
+  inUp = vUp && !prevVUp;
+  inDown = vDown && !prevVDown;
+  inStart = vStart && !prevVStart;
+  prevHeldA = heldA; prevHeldB = heldB;
+  prevVUp = vUp; prevVDown = vDown; prevVStart = vStart;
 }
 
 // ---------- Audio ----------
@@ -342,10 +413,13 @@ static void musicTick() {
   songNextMs = now + n.durMs + n.gapMs;
 }
 
-// ---------- Save ----------
+// ---------- Save (v0.2: posicao no mundo aberto) ----------
 static void saveProgress() {
   prefs.begin("cryptbound", false);
-  prefs.putUChar("room", room);
+  prefs.putUChar("ver", 2);
+  prefs.putFloat("posx", px);
+  prefs.putFloat("posy", py);
+  prefs.putUChar("facing", (uint8_t)facing);
   prefs.putUChar("zone", unlockedZone);
   prefs.putUInt("flames", flamesMask);
   prefs.putUChar("keys", keysMask);
@@ -357,17 +431,29 @@ static void saveProgress() {
 }
 static void loadProgress() {
   prefs.begin("cryptbound", true);
-  room = prefs.getUChar("room", 0);
+  uint8_t ver = prefs.getUChar("ver", 0);
   unlockedZone = prefs.getUChar("zone", 0);
   flamesMask = prefs.getUInt("flames", 0);
   keysMask = prefs.getUChar("keys", 0);
-  visitedMask = prefs.getUShort("visited", 0);
   finished = prefs.getBool("finished", false);
   soundOn = prefs.getBool("sound", true);
   wifiOn = prefs.getBool("wifi", true);
+  if (ver >= 2) {
+    px = prefs.getFloat("posx", 0);
+    py = prefs.getFloat("posy", 0);
+    facing = (Dir)prefs.getUChar("facing", DIR_RIGHT);
+    visitedMask = prefs.getUShort("visited", 0);
+  } else {  // save da v0.1 (salas): mantem almas/chaves, nasce no cemiterio
+    px = py = 0;
+    facing = DIR_RIGHT;
+    visitedMask = 0;
+  }
   prefs.end();
-  if (room >= N_ROOMS) room = 0;
   if (unlockedZone >= N_ZONES) unlockedZone = N_ZONES - 1;
+  if (px < TILE || px > WORLD_W - TILE || py < TILE || py > WORLD_H - TILE) {
+    px = ZONE_SPAWN[0][0] * TILE + TILE / 2;
+    py = ZONE_SPAWN[0][1] * TILE + TILE / 2;
+  }
 }
 static int flamesTotal() {
   int n = 0;
@@ -377,119 +463,84 @@ static int flamesTotal() {
 static void showToast(const char* msg) {
   strncpy(toast, msg, sizeof(toast) - 1);
   toast[sizeof(toast) - 1] = 0;
-  toastUntil = millis() + 2200;
+  toastUntil = millis() + 2400;
 }
 
-// ---------- Construcao das salas ----------
-static void addPlat(int16_t x, int16_t y, int16_t w) {
-  if (nPlats < MAX_PLAT) plats[nPlats++] = {x, y, w};
+// ---------- Mundo: tiles, colisao, regioes ----------
+static char tileAt(int tx, int ty) {
+  if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return '#';
+  return WORLD[ty][tx];
 }
-static void addSpike(int16_t x, int16_t w) {
-  if (nSpikes < MAX_SPIKE) spikes[nSpikes++] = {x, w};
-}
-static void addFlame(int16_t x, int16_t y, uint8_t id) {
-  if (nFlames < MAX_FLAME && !(flamesMask & (1u << id)))
-    flames[nFlames++] = {x, y, id};
-}
-static void addGhost(float x0, float x1, float y, float sp) {
-  if (nGhosts < MAX_GHOST) ghosts[nGhosts++] = {x0, y, x0, x1, sp, 1, true};
-}
-
-static void buildRoom(uint8_t r) {
-  nPlats = nSpikes = nFlames = nGhosts = 0;
-  keyX = -1; keyId = -1;
-  switch (r) {
-    case 0:  // Entrada: tutorial suave
-      addPlat(180, 92, 70); addPlat(320, 80, 70);
-      addFlame(215, 78, 0); addFlame(430, 96, 1);
-      break;
-    case 1:  // Salao das Velas (+ NPC, subida secreta)
-      addPlat(150, 90, 64); addPlat(260, 70, 64); addPlat(216, 46, 64);
-      addPlat(370, 88, 64);
-      addSpike(300, 40);
-      addFlame(402, 74, 2);
-      addGhost(330, 440, 96, 0.45f);
-      break;
-    case 2:  // Tumulo Secreto: chave de pedra
-      addPlat(120, 90, 70); addPlat(300, 90, 70);
-      addSpike(215, 50);
-      addFlame(155, 76, 3); addFlame(335, 76, 4);
-      keyX = 430; keyId = 0;
-      break;
-    case 3:  // Porta de Pedra
-      addPlat(160, 88, 64); addPlat(300, 74, 64);
-      addSpike(240, 44); addSpike(390, 44);
-      addFlame(332, 60, 5);
-      addGhost(180, 300, 96, 0.55f);
-      break;
-    case 4:  // Corredor das Velas
-      addPlat(140, 90, 60); addPlat(270, 70, 60); addPlat(400, 88, 60);
-      addSpike(210, 44); addSpike(340, 44);
-      addFlame(300, 56, 6); addFlame(430, 74, 7);
-      addGhost(240, 370, 96, 0.65f);
-      break;
-    case 5:  // Biblioteca Morta (+ NPC)
-      addPlat(110, 88, 80); addPlat(300, 88, 80);
-      addFlame(150, 74, 8); addFlame(340, 74, 9);
-      break;
-    case 6:  // Poco das Almas
-      addPlat(120, 92, 56); addPlat(230, 72, 56); addPlat(216, 46, 64);
-      addPlat(350, 88, 56);
-      addSpike(180, 120); addSpike(320, 40);
-      addFlame(258, 58, 10);
-      addGhost(330, 450, 96, 0.75f);
-      break;
-    case 7:  // Santuario: chave do silencio
-      addPlat(140, 90, 64); addPlat(300, 90, 64);
-      addSpike(220, 60);
-      addFlame(172, 76, 11);
-      addGhost(280, 420, 96, 0.8f);
-      keyX = 440; keyId = 1;
-      break;
-    case 8:  // Antecamara (+ NPC)
-      addPlat(200, 88, 60); addPlat(330, 72, 60);
-      addSpike(270, 44); addSpike(400, 44);
-      addFlame(360, 58, 12);
-      addGhost(220, 350, 96, 0.9f);
-      break;
-    case 9:  // Trono do Guardiao
-      addPlat(150, 90, 60); addPlat(300, 76, 60);
-      addSpike(220, 48);
-      addFlame(330, 62, 13);
-      addGhost(330, 440, 92, 1.0f);   // o Guardiao
-      break;
+static bool tileSolid(char c) {
+  switch (c) {
+    case '#': case 'A': case 't': case 'B': case 'C':
+    case 'P': case '~': case '@':
+      return true;
+    case 'D': return !(keysMask & 1);   // porta da chave de pedra
+    case 'E': return !(keysMask & 2);   // porta da chave do silencio
+    default: return false;              // . , + = o f ^ andam
   }
 }
-
-static void enterRoom(uint8_t r, float startX) {
-  room = r;
-  buildRoom(r);
-  visitedMask |= (1u << r);
-  px = startX; py = GROUND_Y - 16; vy = 0; jumps = 0;
-  camX = px - 90;
-  if (camX < 0) camX = 0;
-  if (camX > ROOM_W - SCR_W) camX = ROOM_W - SCR_W;
-  uint8_t z = ROOMS[r].zone;
-  if (z > unlockedZone) unlockedZone = z;
-  saveProgress();
-  showToast(ROOMS[r].name);
+// caixa de colisao do boneco: 10x8 px nos "pes" (visao de cima)
+static bool boxFree(float cx, float cy) {
+  const float hw = 5.0f, hh = 4.0f;
+  int tx0 = (int)((cx - hw) / TILE), tx1 = (int)((cx + hw - 0.01f) / TILE);
+  int ty0 = (int)((cy - hh) / TILE), ty1 = (int)((cy + hh - 0.01f) / TILE);
+  for (int ty = ty0; ty <= ty1; ty++)
+    for (int tx = tx0; tx <= tx1; tx++)
+      if (tileSolid(tileAt(tx, ty))) return false;
+  return true;
 }
-
+static int8_t regionAt(float wx, float wy) {
+  int tx = (int)(wx / TILE), ty = (int)(wy / TILE);
+  for (int i = 0; i < N_REGIONS; i++)
+    if (tx >= REGIONS[i].x0 && tx <= REGIONS[i].x1 &&
+        ty >= REGIONS[i].y0 && ty <= REGIONS[i].y1)
+      return (int8_t)i;
+  return -1;
+}
+static uint8_t zoneAt(float wx) {
+  int tx = (int)(wx / TILE);
+  return tx < 21 ? 0 : (tx < 45 ? 1 : 2);
+}
+static void resetGhosts() {
+  for (int i = 0; i < MAX_GHOST; i++) {
+    ghosts[i].hx = ghosts[i].x = GHOST_HOME[i][0] * TILE + TILE / 2;
+    ghosts[i].hy = ghosts[i].y = GHOST_HOME[i][1] * TILE + TILE / 2;
+    ghosts[i].dir = DIR_DOWN;
+    ghosts[i].alive = true;
+    ghosts[i].guardian = (i == MAX_GHOST - 1);
+    ghosts[i].nextTurnMs = millis() + 600 + i * 370;
+  }
+}
+static void placeAtZone(uint8_t z) {
+  px = ZONE_SPAWN[z][0] * TILE + TILE / 2;
+  py = ZONE_SPAWN[z][1] * TILE + TILE / 2;
+  facing = DIR_RIGHT;
+  curZone = z;
+  curRegion = regionAt(px, py);
+  if (curRegion >= 0) visitedMask |= (1u << curRegion);
+  camX = px - SCR_W / 2;
+  camY = py - SCR_H / 2;
+}
 static void startZone(uint8_t z, bool withCutscene) {
   lives = 3;
-  enterRoom(ZONE_START[z], 40);
+  resetGhosts();
+  placeAtZone(z);
+  if (z > unlockedZone) unlockedZone = z;
+  saveProgress();
   cutLine = 0; cutIsOutro = false;
   state = withCutscene ? ST_CUTSCENE : ST_PLAY;
   stateMs = millis();
 }
 
-// ---------- Particulas ----------
+// ---------- Particulas (coordenadas do mundo) ----------
 static void burst(float x, float y, uint16_t col, int n) {
   int added = 0;
   for (int i = 0; i < MAX_PART && added < n; i++) {
     if (parts[i].life > 0) continue;
-    float a = (added * 2.4f);
-    parts[i] = {x, y, cosf(a) * 1.1f, sinf(a) * 1.1f - 0.6f, col, 22};
+    float a = added * 2.4f;
+    parts[i] = {x, y, cosf(a) * 1.1f, sinf(a) * 1.1f - 0.5f, col, 22};
     added++;
   }
 }
@@ -499,159 +550,308 @@ static void updateParticles() {
     parts[i].life--;
     parts[i].x += parts[i].vx;
     parts[i].y += parts[i].vy;
-    parts[i].vy += 0.05f;
     int sx = (int)parts[i].x - (int)camX;
-    if (sx >= 0 && sx < SCR_W)
-      M5.Display.fillCircle(sx, (int)parts[i].y, 1, parts[i].col);
+    int sy = (int)parts[i].y - (int)camY;
+    if (sx >= 0 && sx < SCR_W && sy >= 0 && sy < SCR_H)
+      M5.Display.fillCircle(sx, sy, 1, parts[i].col);
   }
 }
 
-// ---------- Personagens (arte por codigo) ----------
-static void drawVela(int x, int y, bool walking, bool hurt) {
-  int bob = walking ? ((millis() / 110) % 2) : 0;
-  uint16_t bone = hurt ? C_BLOOD : C_BONE;
-  // manto com balanco
-  int sway = walking ? ((millis() / 110) % 2 ? 1 : -1) : 0;
-  M5.Display.fillTriangle(x - 7 + sway, y + 16, x + 8, y + 16, x, y + 3, C_CLOAK);
-  M5.Display.fillEllipse(x, y + 2 - bob, 7, 7, bone);          // cranio
-  M5.Display.fillRect(x - 4, y + 6 - bob, 8, 4, bone);         // mandibula
-  for (int i = 0; i < 3; i++)                                  // dentes
-    M5.Display.drawFastVLine(x - 2 + i * 2, y + 7 - bob, 3, C_BONE_D);
-  int look = facing * 2;
-  M5.Display.fillCircle(x - 3 + look, y + 2 - bob, 2, C_BLACK);
-  M5.Display.fillCircle(x + 3 + look, y + 2 - bob, 2, C_BLACK);
-  M5.Display.fillCircle(x - 3 + look, y + 2 - bob, 1, C_EYE);
-  M5.Display.fillCircle(x + 3 + look, y + 2 - bob, 1, C_EYE);
-  M5.Display.drawPixel(x + look, y + 5 - bob, C_BLACK);
-  int flick = (millis() / 120) % 2;                            // chaminha
-  M5.Display.fillTriangle(x - 2, y - 6 - bob, x + 2, y - 6 - bob,
-                          x, y - 12 - flick - bob, C_FLAME2);
-  M5.Display.fillCircle(x, y - 7 - bob, 1, C_BONE);
+// ---------- Arte por codigo: tiles top-down ----------
+static uint16_t hash2(int x, int y) {
+  uint16_t h = (uint16_t)(x * 374761393u + y * 668265263u);
+  h = (h ^ (h >> 13)) * 1274126177u;
+  return h ^ (h >> 16);
 }
 
-static void drawGhost(int x, int y, bool guardian) {
-  int wave = (int)(sinf(millis() / 240.0f + x * 0.05f) * 2.0f);
-  y += wave;
+static void drawTile(int tx, int ty, int sx, int sy) {
+  char c = tileAt(tx, ty);
+  uint16_t h = hash2(tx, ty);
+  bool alt = ((tx + ty) & 1) != 0;
+  // chao base
+  uint16_t base = (c == ',' || c == 'A' || c == 't')
+      ? (alt ? C_GRASS : C_GRASS2)
+      : (alt ? C_FLOOR : C_FLOOR2);
+  if (c == '+') base = C_PATH;
+  if (c == '~') base = alt ? C_WATER : RGB565(20, 44, 84);
+  M5.Display.fillRect(sx, sy, TILE, TILE, base);
+  switch (c) {
+    case ',':  // tufos de grama
+      if (h % 3 == 0) {
+        int gx = sx + 3 + (h % 9), gy = sy + 5 + (h >> 4) % 8;
+        M5.Display.drawFastVLine(gx, gy, 4, C_TREE2);
+        M5.Display.drawFastVLine(gx + 3, gy + 1, 3, C_TREE2);
+      }
+      break;
+    case '.':  // rachadura ocasional no piso
+      if (h % 5 == 0)
+        M5.Display.drawLine(sx + 3, sy + 11, sx + 8, sy + 7, C_WALL_D);
+      break;
+    case '+':  // pedrinhas do caminho
+      M5.Display.fillCircle(sx + 4 + (h % 8), sy + 4 + (h >> 3) % 8, 1,
+                            RGB565(122, 102, 86));
+      break;
+    case '=':  // ponte de madeira sobre o poco
+      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(104, 74, 48));
+      M5.Display.drawFastHLine(sx, sy + 3, TILE, RGB565(74, 50, 32));
+      M5.Display.drawFastHLine(sx, sy + 11, TILE, RGB565(74, 50, 32));
+      break;
+    case '~': {  // ondinhas animadas
+      int ph = (millis() / 420 + tx + ty) % 2;
+      M5.Display.drawFastHLine(sx + 2 + ph * 3, sy + 5, 6, C_WATER2);
+      M5.Display.drawFastHLine(sx + 7 - ph * 3, sy + 11, 6, C_WATER2);
+      break;
+    }
+    case '#': case 'f':  // parede (a falsa parece igual: segredo!)
+      M5.Display.fillRect(sx, sy, TILE, TILE, C_WALL_D);
+      M5.Display.fillRect(sx, sy, TILE, 11, C_WALL);
+      M5.Display.drawFastHLine(sx, sy + 5, TILE, C_WALL_D);
+      M5.Display.drawFastVLine(sx + (alt ? 4 : 11), sy, 5, C_WALL_D);
+      M5.Display.drawFastVLine(sx + (alt ? 11 : 4), sy + 6, 5, C_WALL_D);
+      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(104, 86, 132));
+      break;
+    case 'A':  // arvore morta do cemiterio
+      M5.Display.fillRect(sx + 7, sy + 10, 3, 6, C_TRUNK);
+      M5.Display.fillCircle(sx + 8, sy + 7, 7, C_TREE);
+      M5.Display.fillCircle(sx + 5, sy + 5, 4, C_TREE2);
+      M5.Display.fillCircle(sx + 11, sy + 9, 4, C_TREE2);
+      if (h % 4 == 0) M5.Display.drawPixel(sx + 10, sy + 4, C_BLOOD);
+      break;
+    case 't':  // tumulo
+      M5.Display.fillEllipse(sx + 8, sy + 13, 6, 2, RGB565(20, 32, 28));
+      M5.Display.fillRoundRect(sx + 3, sy + 2, 10, 12, 4,
+                               RGB565(120, 114, 130));
+      M5.Display.drawFastVLine(sx + 8, sy + 5, 6, C_WALL_D);
+      M5.Display.drawFastHLine(sx + 6, sy + 7, 5, C_WALL_D);
+      break;
+    case 'B':  // estante da biblioteca
+      M5.Display.fillRect(sx + 1, sy + 1, 14, 14, RGB565(74, 50, 34));
+      for (int i = 0; i < 4; i++) {
+        static const uint16_t bookCol[4] = {
+          RGB565(150, 50, 50), RGB565(50, 90, 140),
+          RGB565(60, 130, 80), RGB565(190, 150, 70)};
+        M5.Display.fillRect(sx + 3 + i * 3, sy + 3, 2, 5, bookCol[(h + i) % 4]);
+        M5.Display.fillRect(sx + 3 + i * 3, sy + 9, 2, 5,
+                            bookCol[(h + i + 2) % 4]);
+      }
+      break;
+    case 'C': {  // vela acesa
+      M5.Display.fillEllipse(sx + 8, sy + 12, 5, 2, RGB565(30, 24, 44));
+      M5.Display.fillRect(sx + 6, sy + 7, 4, 6, C_BONE);
+      int fl = (millis() / 130 + tx * 3 + ty) % 2;
+      M5.Display.fillTriangle(sx + 6, sy + 7, sx + 10, sy + 7,
+                              sx + 8, sy + 1 - fl, C_FLAME2);
+      M5.Display.fillCircle(sx + 8, sy + 5, 1, C_BONE);
+      break;
+    }
+    case 'P':  // pilar da antecamara/trono
+      M5.Display.fillEllipse(sx + 8, sy + 14, 6, 2, C_WALL_D);
+      M5.Display.fillRect(sx + 4, sy + 2, 8, 12, RGB565(104, 92, 128));
+      M5.Display.fillRect(sx + 3, sy + 1, 10, 3, C_BONE_D);
+      M5.Display.fillRect(sx + 3, sy + 12, 10, 3, C_BONE_D);
+      break;
+    case '^':  // espinhos
+      for (int i = 0; i < 3; i++)
+        M5.Display.fillTriangle(sx + 1 + i * 5, sy + 14, sx + 6 + i * 5,
+                                sy + 14, sx + 3 + i * 5, sy + 4, C_BONE_D);
+      break;
+    case 'o':  // arco aberto
+      M5.Display.fillRect(sx, sy, 3, TILE, C_WALL);
+      M5.Display.fillRect(sx + 13, sy, 3, TILE, C_WALL);
+      M5.Display.fillRect(sx, sy, TILE, 3, C_WALL);
+      break;
+    case 'D': case 'E': {  // portas trancadas (abrem com a chave)
+      bool open = !tileSolid(c);
+      M5.Display.fillRect(sx, sy, TILE, TILE, C_WALL_D);
+      if (open) {
+        M5.Display.fillRect(sx + 3, sy, 10, TILE, C_FLOOR2);
+      } else {
+        M5.Display.fillRect(sx + 2, sy + 1, 12, 15, RGB565(58, 44, 78));
+        M5.Display.drawRect(sx + 2, sy + 1, 12, 15,
+                            c == 'D' ? C_BONE_D : C_GOLD);
+        M5.Display.fillCircle(sx + 8, sy + 8, 2, C_BLOOD);
+        M5.Display.drawFastVLine(sx + 8, sy + 9, 3, C_BLOOD);
+      }
+      break;
+    }
+    case '@':  // altar do trono
+      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(58, 44, 84));
+      M5.Display.drawRect(sx, sy, TILE, TILE, C_GOLD);
+      M5.Display.fillEllipse(sx + 8, sy + 8, 4, 5, C_FLAME);
+      M5.Display.fillEllipse(sx + 8, sy + 10, 2, 3, C_BONE);
+      break;
+  }
+}
+
+static void drawWorld() {
+  int tx0 = (int)(camX / TILE) - 1, ty0 = (int)(camY / TILE) - 1;
+  int tx1 = tx0 + SCR_W / TILE + 3, ty1 = ty0 + SCR_H / TILE + 3;
+  for (int ty = ty0; ty <= ty1; ty++)
+    for (int tx = tx0; tx <= tx1; tx++)
+      drawTile(tx, ty, tx * TILE - (int)camX, ty * TILE - (int)camY);
+}
+
+// ---------- Bonecos top-down (4 direcoes, arte por codigo) ----------
+// (x, y) = centro dos pes na tela.
+static void drawSkullHead(int x, int y, Dir dir, uint16_t bone,
+                          uint16_t eyeCol, bool flameTop) {
+  M5.Display.fillEllipse(x, y, 6, 6, bone);
+  if (dir == DIR_DOWN) {
+    M5.Display.fillRect(x - 4, y + 4, 8, 3, bone);
+    for (int i = 0; i < 3; i++)
+      M5.Display.drawFastVLine(x - 2 + i * 2, y + 5, 2, C_BONE_D);
+    M5.Display.fillCircle(x - 3, y + 1, 2, C_BLACK);
+    M5.Display.fillCircle(x + 3, y + 1, 2, C_BLACK);
+    M5.Display.fillCircle(x - 3, y + 1, 1, eyeCol);
+    M5.Display.fillCircle(x + 3, y + 1, 1, eyeCol);
+    M5.Display.drawPixel(x, y + 4, C_BLACK);
+  } else if (dir == DIR_UP) {
+    M5.Display.drawArc(x, y, 4, 3, 200, 340, C_BONE_D);  // rachadura
+    M5.Display.drawPixel(x + 2, y - 3, C_BONE_D);
+  } else {  // perfil
+    int s = (dir == DIR_RIGHT) ? 1 : -1;
+    M5.Display.fillRect(x + (s > 0 ? 0 : -4), y + 4, 5, 3, bone);
+    M5.Display.fillCircle(x + s * 3, y + 1, 2, C_BLACK);
+    M5.Display.fillCircle(x + s * 3, y + 1, 1, eyeCol);
+  }
+  if (flameTop) {
+    int flick = (millis() / 120) % 2;
+    M5.Display.fillTriangle(x - 2, y - 6, x + 2, y - 6,
+                            x, y - 11 - flick, C_FLAME2);
+    M5.Display.fillCircle(x, y - 7, 1, C_BONE);
+  }
+}
+
+static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
+  int bob = walking ? ((millis() / 130) % 2) : 0;
+  int sway = walking ? ((millis() / 130) % 2 ? 1 : -1) : 0;
+  uint16_t bone = hurt ? C_BLOOD : C_BONE;
+  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(14, 10, 24));  // sombra
+  // manto (corpo visto de cima)
+  M5.Display.fillTriangle(x - 7 + sway, y + 1, x + 7 - sway, y + 1,
+                          x, y - 9 - bob, C_CLOAK);
+  M5.Display.fillEllipse(x, y - 6 - bob, 6, 4, C_CLOAK);
+  if (dir == DIR_UP)  // capuz cobre a nuca
+    M5.Display.fillEllipse(x, y - 11 - bob, 7, 5, RGB565(64, 44, 98));
+  drawSkullHead(x, y - 12 - bob, dir, bone, C_EYE, true);
+  if (walking) {  // pezinhos alternando
+    int step = (millis() / 130) % 2;
+    M5.Display.fillRect(x - 5, y + (step ? 0 : 2), 3, 2, C_BLACK);
+    M5.Display.fillRect(x + 3, y + (step ? 2 : 0), 3, 2, C_BLACK);
+  }
+  // setinha da direcao (ajuda no controle de 2 botoes)
+  int ax = x, ay = y;
+  if (dir == DIR_DOWN) ay += 6;
+  else if (dir == DIR_UP) ay -= 22;
+  else if (dir == DIR_LEFT) ax -= 11;
+  else ax += 11;
+  M5.Display.fillCircle(ax, ay, 1, C_FLAME2);
+}
+
+static void drawGhostTop(int x, int y, bool guardian, float seed) {
+  int wave = (int)(sinf(millis() / 260.0f + seed) * 2.0f);
+  y += wave - 6;
   uint16_t body = guardian ? RGB565(96, 74, 138) : C_GHOST;
-  int r = guardian ? 14 : 9;
-  M5.Display.fillEllipse(x, y, r, r + 2, body);
-  M5.Display.fillRect(x - r, y, r * 2, r, body);
+  int r = guardian ? 11 : 8;
+  M5.Display.fillEllipse(x, y + r + 4, r - 2, 2, RGB565(14, 10, 24));
+  M5.Display.fillEllipse(x, y, r, r + 1, body);
+  M5.Display.fillRect(x - r, y, r * 2, r - 2, body);
   for (int i = 0; i < 4; i++)
-    M5.Display.fillTriangle(x - r + i * (r / 2), y + r,
-                            x - r + (i + 1) * (r / 2), y + r,
-                            x - r + i * (r / 2) + r / 4, y + r + 5, body);
-  M5.Display.fillCircle(x - r / 2, y - 2, 2, C_BLACK);
-  M5.Display.fillCircle(x + r / 2, y - 2, 2, C_BLACK);
+    M5.Display.fillTriangle(x - r + i * (r / 2), y + r - 2,
+                            x - r + (i + 1) * (r / 2), y + r - 2,
+                            x - r + i * (r / 2) + r / 4, y + r + 3, body);
+  M5.Display.fillCircle(x - r / 2, y - 1, 2, C_BLACK);
+  M5.Display.fillCircle(x + r / 2, y - 1, 2, C_BLACK);
   if (guardian) {
-    M5.Display.fillCircle(x - r / 2, y - 2, 1, C_EYE);
-    M5.Display.fillCircle(x + r / 2, y - 2, 1, C_EYE);
+    M5.Display.fillCircle(x - r / 2, y - 1, 1, C_EYE);
+    M5.Display.fillCircle(x + r / 2, y - 1, 1, C_EYE);
+    M5.Display.fillTriangle(x - 8, y - r - 1, x - 3, y - r - 1, x - 5, y - r - 8, C_GOLD);
+    M5.Display.fillTriangle(x - 3, y - r - 1, x + 3, y - r - 1, x,     y - r - 10, C_GOLD);
+    M5.Display.fillTriangle(x + 3, y - r - 1, x + 8, y - r - 1, x + 5, y - r - 8, C_GOLD);
   }
   M5.Display.fillEllipse(x, y + 4, 2, 3, C_BLACK);
-  if (guardian) {  // coroa do Guardiao do Silencio
-    M5.Display.fillTriangle(x - 9, y - r - 2, x - 3, y - r - 2, x - 6, y - r - 10, C_GOLD);
-    M5.Display.fillTriangle(x - 3, y - r - 2, x + 3, y - r - 2, x,     y - r - 12, C_GOLD);
-    M5.Display.fillTriangle(x + 3, y - r - 2, x + 9, y - r - 2, x + 6, y - r - 10, C_GOLD);
-  }
 }
 
-static void drawNpc(int x, int y, uint8_t idx) {
-  // mortos amigaveis: vela ancia, bibliotecario, ferreiro
+static void drawNpcTop(int x, int y, uint8_t idx) {
   uint16_t robe = idx == 0 ? RGB565(90, 60, 40)
                 : idx == 1 ? RGB565(40, 60, 90) : RGB565(70, 44, 34);
-  M5.Display.fillTriangle(x - 8, y + 16, x + 8, y + 16, x, y + 2, robe);
-  M5.Display.fillEllipse(x, y, 6, 6, C_BONE_D);
-  M5.Display.fillCircle(x - 2, y, 1, C_FLAME);
-  M5.Display.fillCircle(x + 2, y, 1, C_FLAME);
-  if (idx == 0) {        // chale da ancia
-    M5.Display.drawArc(x, y - 1, 7, 5, 180, 360, RGB565(150, 90, 60));
-  } else if (idx == 1) { // livro do bibliotecario
-    M5.Display.fillRect(x + 5, y + 8, 8, 6, RGB565(120, 40, 40));
-    M5.Display.drawFastHLine(x + 6, y + 10, 6, C_BONE);
-  } else {               // martelo do ferreiro
-    M5.Display.drawLine(x + 6, y + 14, x + 12, y + 4, C_BONE_D);
-    M5.Display.fillRect(x + 9, y, 7, 5, RGB565(120, 120, 130));
+  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(14, 10, 24));
+  M5.Display.fillTriangle(x - 7, y + 1, x + 7, y + 1, x, y - 8, robe);
+  M5.Display.fillEllipse(x, y - 5, 6, 4, robe);
+  drawSkullHead(x, y - 11, DIR_DOWN, C_BONE_D, C_FLAME, false);
+  if (idx == 0) M5.Display.drawArc(x, y - 12, 7, 5, 180, 360, RGB565(150, 90, 60));
+  else if (idx == 1) {
+    M5.Display.fillRect(x + 5, y - 4, 7, 5, RGB565(120, 40, 40));
+    M5.Display.drawFastHLine(x + 6, y - 2, 5, C_BONE);
+  } else {
+    M5.Display.drawLine(x + 6, y + 1, x + 11, y - 8, C_BONE_D);
+    M5.Display.fillRect(x + 8, y - 11, 6, 4, RGB565(120, 120, 130));
   }
 }
 
-static void drawFlameSoul(int x, int y) {
-  int bob = (int)(sinf(millis() / 280.0f + x) * 2.0f);
-  M5.Display.fillEllipse(x, y + bob, 4, 6, C_FLAME);
-  M5.Display.fillEllipse(x, y + 2 + bob, 2, 3, C_BONE);
-  if ((millis() / 300 + x) % 3 == 0)
-    M5.Display.drawPixel(x + 5, y - 4 + bob, C_FLAME);
+static void drawFlameSoul(int x, int y, float seed) {
+  int bob = (int)(sinf(millis() / 280.0f + seed) * 2.0f);
+  M5.Display.fillEllipse(x, y + 6, 4, 1, RGB565(14, 10, 24));
+  M5.Display.fillEllipse(x, y - 4 + bob, 4, 6, C_FLAME);
+  M5.Display.fillEllipse(x, y - 2 + bob, 2, 3, C_BONE);
+  if ((millis() / 300 + (int)seed) % 3 == 0)
+    M5.Display.drawPixel(x + 5, y - 9 + bob, C_FLAME);
 }
 
-static void drawKey(int x, int y) {
+static void drawKeyItem(int x, int y) {
   int bob = (int)(sinf(millis() / 300.0f) * 2.0f);
-  M5.Display.drawCircle(x, y + bob, 4, C_GOLD);
-  M5.Display.drawFastHLine(x + 4, y + bob, 9, C_GOLD);
-  M5.Display.drawFastVLine(x + 10, y + bob, 4, C_GOLD);
-  M5.Display.drawFastVLine(x + 13, y + bob, 5, C_GOLD);
+  M5.Display.fillEllipse(x, y + 5, 5, 1, RGB565(14, 10, 24));
+  M5.Display.drawCircle(x - 4, y - 4 + bob, 4, C_GOLD);
+  M5.Display.drawFastHLine(x, y - 4 + bob, 9, C_GOLD);
+  M5.Display.drawFastVLine(x + 6, y - 4 + bob, 4, C_GOLD);
+  M5.Display.drawFastVLine(x + 9, y - 4 + bob, 5, C_GOLD);
 }
 
-static void drawBackground(const RoomDef& c) {
-  for (int y = 0; y < GROUND_Y; y += 4) {
-    float t = (float)y / GROUND_Y;
-    uint16_t col = RGB565(
-      (int)(((c.skyTop >> 11) & 0x1F) * 8 * (1 - t) + ((c.skyBot >> 11) & 0x1F) * 8 * t),
-      (int)(((c.skyTop >> 5) & 0x3F) * 4 * (1 - t) + ((c.skyBot >> 5) & 0x3F) * 4 * t),
-      (int)((c.skyTop & 0x1F) * 8 * (1 - t) + (c.skyBot & 0x1F) * 8 * t));
-    M5.Display.fillRect(0, y, SCR_W, 4, col);
-  }
-  // tijolos da cripta (parallax leve)
-  int off = (int)(camX * 0.5f) % 48;
-  for (int x = -off; x < SCR_W; x += 48)
-    M5.Display.drawFastVLine(x, 18, GROUND_Y - 18, RGB565(0, 0, 0));
-  M5.Display.drawFastHLine(0, 44, SCR_W, RGB565(0, 0, 0));
-  M5.Display.drawFastHLine(0, 82, SCR_W, RGB565(0, 0, 0));
-  // tochas nas paredes
-  for (int i = 0; i < 3; i++) {
-    int tx = ((i * 160 + 60 - (int)(camX * 0.7f)) % 480 + 480) % 480 - 60;
-    if (tx < -10 || tx > SCR_W + 10) continue;
-    M5.Display.fillRect(tx - 1, 40, 3, 10, C_BONE_D);
-    int fl = (millis() / 110 + i) % 2;
-    M5.Display.fillTriangle(tx - 3, 40, tx + 4, 40, tx, 30 - fl * 2, C_FLAME2);
-  }
-  // tumulos ao fundo
-  int toff = (int)(camX * 0.4f) % 90;
-  for (int i = -1; i < 4; i++) {
-    int tx = i * 90 - toff + 30;
-    M5.Display.fillRoundRect(tx, GROUND_Y - 24, 15, 24, 7, RGB565(28, 24, 42));
-    M5.Display.drawFastVLine(tx + 7, GROUND_Y - 18, 7, C_MUTED);
-    M5.Display.drawFastHLine(tx + 4, GROUND_Y - 15, 7, C_MUTED);
-  }
-  M5.Display.fillRect(0, GROUND_Y, SCR_W, SCR_H - GROUND_Y, c.groundCol);
-  M5.Display.drawFastHLine(0, GROUND_Y, SCR_W, c.accentCol);
-}
-
-static void drawDoor(int sx, bool locked, uint16_t accent) {
-  M5.Display.fillRoundRect(sx, GROUND_Y - 52, 32, 52, 13, RGB565(22, 16, 36));
-  M5.Display.drawRoundRect(sx, GROUND_Y - 52, 32, 52, 13,
-                           locked ? C_BLOOD : accent);
-  M5.Display.fillCircle(sx + 16, GROUND_Y - 30, 3, locked ? C_BLOOD : C_GOLD);
-  if (locked) {
-    M5.Display.drawFastHLine(sx + 8, GROUND_Y - 22, 16, C_BLOOD);
-    M5.Display.drawFastHLine(sx + 8, GROUND_Y - 38, 16, C_BLOOD);
-  }
+static void drawSignPost(int x, int y) {
+  M5.Display.fillRect(x - 1, y - 8, 3, 9, C_TRUNK);
+  M5.Display.fillRoundRect(x - 7, y - 15, 14, 8, 2, RGB565(104, 74, 48));
+  M5.Display.drawFastHLine(x - 5, y - 12, 10, C_BONE);
+  M5.Display.drawFastHLine(x - 5, y - 9, 7, C_BONE_D);
 }
 
 // ---------- Telas ----------
+static void clampCam() {
+  if (camX < 0) camX = 0;
+  if (camY < 0) camY = 0;
+  if (camX > WORLD_W - SCR_W) camX = WORLD_W - SCR_W;
+  if (camY > WORLD_H - SCR_H) camY = WORLD_H - SCR_H;
+}
+static void followCam() {
+  float tx = px - SCR_W / 2, ty = py - SCR_H / 2;
+  camX += (tx - camX) * 0.18f;   // scroll suave
+  camY += (ty - camY) * 0.18f;
+  clampCam();
+}
+
 static void drawMenu() {
-  camX = (millis() / 70) % 240;
-  drawBackground(ROOMS[0]);
-  drawVela(46, 88, false, false);
-  drawGhost(200, 62, false);
-  drawFlameSoul(160, 92); drawFlameSoul(84, 70);
+  // fundo: o cemiterio visto de cima, camera passeando devagar
+  camX = 20 + (millis() / 90) % 120;
+  camY = 250;
+  clampCam();
+  drawWorld();
+  drawVela(52, 96, DIR_RIGHT, false, false);
+  drawGhostTop(204, 66, false, 1.0f);
+  drawFlameSoul(168, 104, 3.0f);
+  drawFlameSoul(88, 66, 5.0f);
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(3);
+  M5.Display.setTextColor(C_BLACK);
+  M5.Display.drawString("CRYPTBOUND", 121, 25);
   M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("CRYPTBOUND", 120, 28);
+  M5.Display.drawString("CRYPTBOUND", 120, 24);
   M5.Display.setTextSize(1);
-  M5.Display.setTextColor(C_MUTED);
-  M5.Display.drawString("Souls of the Hollow Crypt", 120, 48);
+  M5.Display.setTextColor(C_FLAME);
+  M5.Display.drawString("Souls of the Hollow Crypt", 120, 42);
+  M5.Display.fillRoundRect(62, 52, 116, 76, 7, RGB565(14, 10, 24));
+  M5.Display.drawRoundRect(62, 52, 116, 76, 7, RGB565(70, 56, 96));
   const char* items[5] = {"Continuar", "Novo jogo", "Capitulos", "Som", "WiFi controle"};
   for (int i = 0; i < 5; i++) {
-    int y = 64 + i * 14;
+    int y = 62 + i * 14;
     bool sel = (menuSel == i);
     if (sel) M5.Display.fillRoundRect(68, y - 7, 104, 14, 4, RGB565(70, 20, 30));
     M5.Display.setTextColor(sel ? C_BONE : C_MUTED);
@@ -661,7 +861,7 @@ static void drawMenu() {
     else snprintf(buf, sizeof(buf), "%s", items[i]);
     M5.Display.drawString(buf, 120, y);
   }
-  M5.Display.setTextColor(C_MUTED);
+  M5.Display.setTextColor(C_BONE);
   if (wifiRunning)
     M5.Display.drawString("Celular: rede CRYPTBOUND-CTRL", 120, 130);
   else
@@ -669,25 +869,27 @@ static void drawMenu() {
 }
 
 static void drawChapters() {
-  camX = 0;
-  drawBackground(ROOMS[0]);
+  camX = 20; camY = 250; clampCam();
+  drawWorld();
+  M5.Display.fillRoundRect(16, 12, 208, 104, 8, RGB565(14, 10, 24));
+  M5.Display.drawRoundRect(16, 12, 208, 104, 8, RGB565(70, 56, 96));
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(2);
   M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("Capitulos", 120, 22);
+  M5.Display.drawString("Capitulos", 120, 28);
   M5.Display.setTextSize(1);
   for (int i = 0; i < N_ZONES; i++) {
-    int y = 54 + i * 24;
+    int y = 56 + i * 22;
     bool sel = (chapterSel == i);
     bool locked = i > unlockedZone;
-    if (sel) M5.Display.fillRoundRect(24, y - 10, 192, 20, 5, RGB565(70, 20, 30));
+    if (sel) M5.Display.fillRoundRect(24, y - 9, 192, 18, 5, RGB565(70, 20, 30));
     M5.Display.setTextColor(locked ? RGB565(90, 84, 100) : (sel ? C_BONE : C_MUTED));
     char buf[52];
     snprintf(buf, sizeof(buf), "%s%s", ZONE_TITLE[i], locked ? " [trancado]" : "");
     M5.Display.drawString(buf, 120, y);
   }
-  M5.Display.setTextColor(C_MUTED);
-  M5.Display.drawString("BtnB troca   BtnA joga", 120, 130);
+  M5.Display.setTextColor(C_BONE);
+  M5.Display.drawString("BtnB troca   BtnA joga", 120, 128);
 }
 
 static void drawDialogBox(const char* title, const char* line, uint16_t accent) {
@@ -706,185 +908,200 @@ static void drawDialogBox(const char* title, const char* line, uint16_t accent) 
 }
 
 static void drawCutscene() {
-  const RoomDef& c = ROOMS[room];
-  camX = 0;
-  drawBackground(c);
-  drawVela(48, 88, false, false);
-  if (c.zone == 2 && !cutIsOutro) drawGhost(194, 76, true);
-  else drawGhost(194, 70, false);
-  drawFlameSoul(120, 84);
+  uint8_t z = cutIsOutro ? 2 : curZone;
+  camX = ZONE_SPAWN[z][0] * TILE - 60;
+  camY = ZONE_SPAWN[z][1] * TILE - 70;
+  clampCam();
+  drawWorld();
+  drawVela(48, 88, DIR_RIGHT, false, false);
+  if (z == 2 && !cutIsOutro) drawGhostTop(194, 76, true, 0.0f);
+  else drawGhostTop(194, 70, false, 2.0f);
+  drawFlameSoul(120, 88, 1.0f);
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(C_GOLD);
-  M5.Display.drawString(cutIsOutro ? "Final" : ZONE_TITLE[c.zone], 120, 16);
-  const char* line = cutIsOutro ? OUTRO[cutLine] : INTRO[c.zone][cutLine];
-  drawDialogBox(nullptr, line, c.accentCol);
+  M5.Display.drawString(cutIsOutro ? "Final" : ZONE_TITLE[z], 120, 14);
+  const char* line = cutIsOutro ? OUTRO[cutLine] : INTRO[z][cutLine];
+  drawDialogBox(nullptr, line, C_FLAME);
 }
 
+static uint16_t minimapCol(char c) {
+  switch (c) {
+    case '#': case 'f': return C_WALL;
+    case ',': return C_GRASS;
+    case '+': return C_PATH;
+    case '~': return C_WATER;
+    case '=': return RGB565(104, 74, 48);
+    case 'A': return C_TREE;
+    case 'D': case 'E': return tileSolid(c) ? C_BLOOD : C_GOLD;
+    case '@': return C_GOLD;
+    default: return C_FLOOR;
+  }
+}
 static void drawMap() {
   M5.Display.fillScreen(RGB565(12, 9, 22));
   M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(2);
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("Mapa da Cripta", 120, 16);
   M5.Display.setTextSize(1);
-  // salas: grade gx 0..6, gy 0..1
-  for (int i = 0; i < N_ROOMS; i++) {
-    int x = 18 + ROOMS[i].gx * 30;
-    int y = 40 + ROOMS[i].gy * 34;
-    bool visited = visitedMask & (1u << i);
-    bool here = (i == room);
-    uint16_t fill = here ? RGB565(110, 30, 40)
-                  : visited ? RGB565(52, 42, 72) : RGB565(26, 22, 40);
-    M5.Display.fillRoundRect(x, y, 26, 26, 4, fill);
-    M5.Display.drawRoundRect(x, y, 26, 26, 4,
-                             here ? C_EYE : (visited ? C_MUTED : RGB565(50,46,66)));
-    if (visited) {
-      M5.Display.setTextColor(C_BONE);
-      char b[3]; snprintf(b, sizeof(b), "%d", i + 1);
-      M5.Display.drawString(b, x + 13, y + 13);
-    } else {
-      M5.Display.setTextColor(C_MUTED);
-      M5.Display.drawString("?", x + 13, y + 13);
-    }
-    if (here) drawFlameSoul(x + 13, y - 6);
+  M5.Display.setTextColor(C_BONE);
+  M5.Display.drawString("Mapa do Mundo - Cripta", 120, 8);
+  const int s = 3;  // 64x40 tiles -> 192x120 px
+  const int ox = (SCR_W - MAP_W * s) / 2, oy = 14;
+  for (int ty = 0; ty < MAP_H; ty++)
+    for (int tx = 0; tx < MAP_W; tx++)
+      M5.Display.fillRect(ox + tx * s, oy + ty * s, s, s,
+                          minimapCol(tileAt(tx, ty)));
+  // chamas restantes e chaves (so onde ja explorou a regiao)
+  for (int i = 0; i < TOTAL_FLAMES; i++) {
+    if (flamesMask & (1u << i)) continue;
+    int8_t r = regionAt(FLAMES[i].tx * TILE + 8, FLAMES[i].ty * TILE + 8);
+    if (r < 0 || !(visitedMask & (1u << r))) continue;
+    M5.Display.fillCircle(ox + FLAMES[i].tx * s + 1, oy + FLAMES[i].ty * s + 1,
+                          1, C_FLAME);
   }
-  char buf[56];
-  snprintf(buf, sizeof(buf), "Voce esta: %s", ROOMS[room].name);
+  for (int k = 0; k < 2; k++) {
+    if (keysMask & (1u << k)) continue;
+    M5.Display.fillCircle(ox + KEY_TILE[k][0] * s + 1,
+                          oy + KEY_TILE[k][1] * s + 1, 2, C_GOLD);
+  }
+  // Vela piscando
+  if ((millis() / 300) % 2 == 0)
+    M5.Display.fillCircle(ox + (int)(px / TILE) * s + 1,
+                          oy + (int)(py / TILE) * s + 1, 2, C_EYE);
+  char buf[64];
+  snprintf(buf, sizeof(buf), "%s - almas %d/%d - BtnA volta",
+           curRegion >= 0 ? REGIONS[curRegion].name : "Cripta",
+           flamesTotal(), TOTAL_FLAMES);
   M5.Display.setTextColor(C_GOLD);
-  M5.Display.drawString(buf, 120, 116);
-  snprintf(buf, sizeof(buf), "almas %d/%d   chaves %d/2   BtnA volta",
-           flamesTotal(), TOTAL_FLAMES,
-           (keysMask & 1 ? 1 : 0) + (keysMask & 2 ? 1 : 0));
-  M5.Display.setTextColor(C_MUTED);
-  M5.Display.drawString(buf, 120, 128);
+  M5.Display.drawString(buf, 120, 130);
 }
 
 static void drawPlay() {
-  const RoomDef& c = ROOMS[room];
-  drawBackground(c);
-  // portas laterais
-  if (c.left >= 0) {
-    bool locked = ROOMS[c.left].lockKey >= 0 &&
-                  !(keysMask & (1u << ROOMS[c.left].lockKey));
-    drawDoor(2 - (int)camX, locked, c.accentCol);
+  followCam();
+  drawWorld();
+  // itens no chao
+  for (int i = 0; i < TOTAL_FLAMES; i++) {
+    if (flamesMask & (1u << i)) continue;
+    int sx = FLAMES[i].tx * TILE + 8 - (int)camX;
+    int sy = FLAMES[i].ty * TILE + 10 - (int)camY;
+    if (sx > -12 && sx < SCR_W + 12 && sy > -16 && sy < SCR_H + 12)
+      drawFlameSoul(sx, sy, (float)i * 1.7f);
   }
-  if (c.right >= 0) {
-    bool locked = ROOMS[c.right].lockKey >= 0 &&
-                  !(keysMask & (1u << ROOMS[c.right].lockKey));
-    drawDoor(ROOM_W - 34 - (int)camX, locked, c.accentCol);
-  }
-  // escadas (salas acima/abaixo, no centro)
-  if (c.up >= 0 || c.down >= 0) {
-    int sx = 240 - (int)camX;
-    for (int i = 0; i < 6; i++)
-      M5.Display.drawFastHLine(sx - 12, 34 + i * 13, 24, C_BONE_D);
-    M5.Display.drawFastVLine(sx - 12, 30, 80, C_BONE_D);
-    M5.Display.drawFastVLine(sx + 12, 30, 80, C_BONE_D);
-    M5.Display.setTextDatum(middle_center);
-    M5.Display.setTextSize(1);
-    M5.Display.setTextColor(C_GOLD);
-    M5.Display.drawString(c.up >= 0 ? "^ sobe" : "v desce", sx, 22);
-  }
-  // altar do trono
-  if (room == 9) {
-    int sx = 430 - (int)camX;
-    M5.Display.fillRect(sx - 16, GROUND_Y - 26, 32, 26, RGB565(40, 30, 58));
-    M5.Display.drawRect(sx - 16, GROUND_Y - 26, 32, 26, C_GOLD);
-    drawFlameSoul(sx, GROUND_Y - 40);
-    M5.Display.setTextDatum(middle_center);
-    M5.Display.setTextSize(1);
-    M5.Display.setTextColor(C_GOLD);
-    char buf[32];
-    snprintf(buf, sizeof(buf), "altar: %d/%d almas", flamesTotal(), FLAMES_FOR_THRONE);
-    M5.Display.drawString(buf, sx, GROUND_Y - 58);
-  }
-  for (int i = 0; i < nPlats; i++) {
-    int sx = plats[i].x - (int)camX;
-    if (sx + plats[i].w < 0 || sx > SCR_W) continue;
-    M5.Display.fillRoundRect(sx, plats[i].y, plats[i].w, 6, 3, c.groundCol);
-    M5.Display.drawFastHLine(sx, plats[i].y, plats[i].w, c.accentCol);
-  }
-  for (int i = 0; i < nSpikes; i++) {
-    int sx = spikes[i].x - (int)camX;
-    if (sx + spikes[i].w < 0 || sx > SCR_W) continue;
-    for (int x = 0; x < spikes[i].w; x += 8)
-      M5.Display.fillTriangle(sx + x, GROUND_Y, sx + x + 8, GROUND_Y,
-                              sx + x + 4, GROUND_Y - 11, C_BONE_D);
-  }
-  for (int i = 0; i < nFlames; i++) {
-    int sx = flames[i].x - (int)camX;
-    if (sx < -10 || sx > SCR_W + 10) continue;
-    drawFlameSoul(sx, flames[i].y);
-  }
-  if (keyX >= 0 && !(keysMask & (1u << keyId))) {
-    int sx = keyX - (int)camX;
-    if (sx > -20 && sx < SCR_W + 20) drawKey(sx, GROUND_Y - 24);
+  for (int k = 0; k < 2; k++) {
+    if (keysMask & (1u << k)) continue;
+    int sx = KEY_TILE[k][0] * TILE + 8 - (int)camX;
+    int sy = KEY_TILE[k][1] * TILE + 10 - (int)camY;
+    if (sx > -16 && sx < SCR_W + 16 && sy > -16 && sy < SCR_H + 16)
+      drawKeyItem(sx, sy);
   }
   for (int i = 0; i < 3; i++) {
-    if (NPCS[i].room != room) continue;
-    int sx = NPCS[i].x - (int)camX;
-    if (sx > -20 && sx < SCR_W + 20) drawNpc(sx, GROUND_Y - 16, i);
+    int sx = SIGNS[i].tx * TILE + 8 - (int)camX;
+    int sy = SIGNS[i].ty * TILE + 14 - (int)camY;
+    if (sx > -16 && sx < SCR_W + 16 && sy > -20 && sy < SCR_H + 16)
+      drawSignPost(sx, sy);
   }
-  for (int i = 0; i < nGhosts; i++) {
-    if (!ghosts[i].alive) continue;
-    int sx = (int)ghosts[i].x - (int)camX;
-    if (sx < -30 || sx > SCR_W + 30) continue;
-    drawGhost(sx, (int)ghosts[i].y, room == 9);
+  // entidades ordenadas por Y (quem esta mais ao sul desenha por cima)
+  struct Ent { uint8_t kind; int8_t idx; float y; };
+  Ent ents[1 + 3 + MAX_GHOST];
+  int n = 0;
+  ents[n++] = {0, 0, py};
+  for (int i = 0; i < 3; i++)
+    ents[n++] = {1, (int8_t)i, (float)(NPCS[i].ty * TILE + 14)};
+  for (int i = 0; i < MAX_GHOST; i++)
+    if (ghosts[i].alive) ents[n++] = {2, (int8_t)i, ghosts[i].y};
+  for (int i = 1; i < n; i++) {
+    Ent e = ents[i];
+    int j = i - 1;
+    while (j >= 0 && ents[j].y > e.y) { ents[j + 1] = ents[j]; j--; }
+    ents[j + 1] = e;
   }
   bool hurt = millis() < hurtUntil;
-  bool walking = (M5.BtnB.isPressed() || vB || vLeft || vRight) && state == ST_PLAY;
-  if (!hurt || (millis() / 90) % 2 == 0)
-    drawVela((int)px - (int)camX, (int)py, walking, hurt);
+  for (int i = 0; i < n; i++) {
+    if (ents[i].kind == 0) {
+      if (!hurt || (millis() / 90) % 2 == 0)
+        drawVela((int)px - (int)camX, (int)py - (int)camY,
+                 facing, walkingNow, hurt);
+    } else if (ents[i].kind == 1) {
+      int sx = NPCS[ents[i].idx].tx * TILE + 8 - (int)camX;
+      int sy = NPCS[ents[i].idx].ty * TILE + 14 - (int)camY;
+      if (sx > -20 && sx < SCR_W + 20 && sy > -24 && sy < SCR_H + 20)
+        drawNpcTop(sx, sy, (uint8_t)ents[i].idx);
+    } else {
+      Ghost& g = ghosts[ents[i].idx];
+      int sx = (int)g.x - (int)camX, sy = (int)g.y - (int)camY;
+      if (sx > -24 && sx < SCR_W + 24 && sy > -28 && sy < SCR_H + 24)
+        drawGhostTop(sx, sy, g.guardian, (float)ents[i].idx * 2.1f);
+    }
+  }
+  // arco do ataque com a chama
+  if (millis() < swingUntil) {
+    int sx = (int)px - (int)camX, sy = (int)py - (int)camY - 8;
+    int dx = facing == DIR_LEFT ? -14 : facing == DIR_RIGHT ? 14 : 0;
+    int dy = facing == DIR_UP ? -14 : facing == DIR_DOWN ? 12 : 0;
+    M5.Display.fillCircle(sx + dx, sy + dy, 5, C_FLAME2);
+    M5.Display.fillCircle(sx + dx, sy + dy, 2, C_BONE);
+  }
   updateParticles();
   // HUD
+  M5.Display.fillRoundRect(2, 2, 162, 14, 4, RGB565(14, 10, 24));
   for (int i = 0; i < lives; i++)
-    M5.Display.fillCircle(10 + i * 13, 10, 4, C_BLOOD);
-  M5.Display.setTextDatum(top_left);
+    M5.Display.fillCircle(10 + i * 12, 9, 4, C_BLOOD);
+  M5.Display.setTextDatum(middle_left);
   M5.Display.setTextSize(1);
   char buf[40];
   snprintf(buf, sizeof(buf), "almas %d/%d", flamesTotal(), TOTAL_FLAMES);
   M5.Display.setTextColor(C_FLAME);
-  M5.Display.drawString(buf, 54, 6);
+  M5.Display.drawString(buf, 48, 9);
   if (keysMask) {
     M5.Display.setTextColor(C_GOLD);
-    M5.Display.drawString(keysMask == 3 ? "chaves 2" : "chave 1", 128, 6);
+    M5.Display.drawString(keysMask == 3 ? "chaves 2" : "chave 1", 108, 9);
   }
   if (millis() < toastUntil) {
     M5.Display.setTextDatum(middle_center);
+    M5.Display.fillRoundRect(40, 18, 160, 14, 4, RGB565(14, 10, 24));
     M5.Display.setTextColor(C_GOLD);
-    M5.Display.drawString(toast, 120, 22);
+    M5.Display.drawString(toast, 120, 25);
   }
 }
 
 static void drawMessage(const char* title, const char* sub, uint16_t col) {
-  camX = 0;
-  drawBackground(ROOMS[room]);
-  drawVela(120, 62, false, false);
+  camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
+  drawWorld();
+  drawVela(120, 78, DIR_DOWN, false, false);
   M5.Display.setTextDatum(middle_center);
   M5.Display.setTextSize(2);
+  M5.Display.setTextColor(C_BLACK);
+  M5.Display.drawString(title, 121, 31);
   M5.Display.setTextColor(col);
   M5.Display.drawString(title, 120, 30);
   M5.Display.setTextSize(1);
   M5.Display.setTextColor(C_BONE);
   M5.Display.drawString(sub, 120, 98);
-  M5.Display.setTextColor(C_MUTED);
   M5.Display.drawString("BtnA continua", 120, 118);
 }
 
 // ---------- Logica ----------
-static bool rectHit(float ax, float ay, float aw, float ah,
-                    float bx, float by, float bw, float bh) {
-  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+static float dist2(float ax, float ay, float bx, float by) {
+  float dx = ax - bx, dy = ay - by;
+  return dx * dx + dy * dy;
+}
+static void facingVec(float& dx, float& dy) {
+  dx = facing == DIR_LEFT ? -1 : facing == DIR_RIGHT ? 1 : 0;
+  dy = facing == DIR_UP ? -1 : facing == DIR_DOWN ? 1 : 0;
 }
 
-static void hurtPlayer() {
+static void hurtPlayer(float fromX, float fromY) {
   if (millis() < hurtUntil) return;
   lives--;
-  hurtUntil = millis() + 1200;
+  hurtUntil = millis() + 1300;
   sfx(140, 180);
-  burst(px, py + 6, C_BLOOD, 6);
-  vy = -4.5f;
+  burst(px, py - 8, C_BLOOD, 6);
+  // empurrao para longe do perigo
+  float dx = px - fromX, dy = py - fromY;
+  float len = sqrtf(dx * dx + dy * dy);
+  if (len < 0.1f) { dx = 0; dy = 1; len = 1; }
+  float nx = px + dx / len * 14, ny = py + dy / len * 14;
+  if (boxFree(nx, py)) px = nx;
+  if (boxFree(px, ny)) py = ny;
   if (lives <= 0) {
     state = ST_DEAD;
     stateMs = millis();
@@ -892,30 +1109,111 @@ static void hurtPlayer() {
   }
 }
 
-static bool tryEnter(int8_t target, float startX) {
-  if (target < 0) return false;
-  int8_t lk = ROOMS[target].lockKey;
-  if (lk >= 0 && !(keysMask & (1u << lk))) {
-    showToast(lk == 0 ? "Trancada: ache a chave de pedra"
-                      : "Trancada: ache a chave do silencio");
-    sfx(160, 120);
-    return false;
+// BtnA: interagir se houver algo na frente; senao, atacar.
+static void interactOrAttack() {
+  float fx, fy;
+  facingVec(fx, fy);
+  float frontX = px + fx * 14, frontY = py + fy * 14;
+  // NPCs
+  for (int i = 0; i < 3; i++) {
+    float nx = NPCS[i].tx * TILE + 8, ny = NPCS[i].ty * TILE + 12;
+    if (dist2(frontX, frontY, nx, ny) < 20 * 20 ||
+        dist2(px, py, nx, ny) < 16 * 16) {
+      dialogKind = 0; dialogIdx = i; dialogLine = 0;
+      state = ST_DIALOG;
+      sfx(587, 80);
+      return;
+    }
   }
-  uint8_t prevZone = ROOMS[room].zone;
-  enterRoom((uint8_t)target, startX);
-  sfx(392, 90);
-  if (ROOMS[target].zone > prevZone) {  // novo capitulo: cutscene
-    cutLine = 0; cutIsOutro = false;
-    state = ST_CUTSCENE;
-    stateMs = millis();
+  // placas
+  for (int i = 0; i < 3; i++) {
+    float nx = SIGNS[i].tx * TILE + 8, ny = SIGNS[i].ty * TILE + 12;
+    if (dist2(frontX, frontY, nx, ny) < 20 * 20) {
+      dialogKind = 1; dialogIdx = i; dialogLine = 0;
+      state = ST_DIALOG;
+      sfx(494, 70);
+      return;
+    }
   }
-  return true;
+  // altar do trono
+  float ax = 60 * TILE + 8, ay = 20 * TILE + 8;
+  if (dist2(px, py, ax, ay) < 30 * 30) {
+    if (flamesTotal() >= FLAMES_FOR_THRONE) {
+      finished = true;
+      saveProgress();
+      cutIsOutro = true; cutLine = 0;
+      state = ST_CUTSCENE;
+      sfx(784, 220);
+    } else {
+      char buf[44];
+      snprintf(buf, sizeof(buf), "O altar pede %d almas (voce: %d)",
+               FLAMES_FOR_THRONE, flamesTotal());
+      showToast(buf);
+      sfx(220, 140);
+    }
+    return;
+  }
+  // ataque com a chama
+  swingUntil = millis() + 180;
+  sfx(720, 60);
+  for (int i = 0; i < MAX_GHOST; i++) {
+    if (!ghosts[i].alive) continue;
+    float gx = ghosts[i].x, gy = ghosts[i].y;
+    float reach = ghosts[i].guardian ? 30 : 26;
+    if (dist2(frontX, frontY - 6, gx, gy - 6) < reach * reach) {
+      if (ghosts[i].guardian && flamesTotal() < FLAMES_FOR_THRONE) {
+        showToast("O Guardiao nao apaga assim...");
+        sfx(180, 160);
+        burst(gx, gy - 8, C_GHOST, 5);
+      } else {
+        ghosts[i].alive = false;
+        sfx(980, 100);
+        burst(gx, gy - 8, C_GHOST, 10);
+        showToast(ghosts[i].guardian ? "O Guardiao recuou!"
+                                    : "Fantasma libertado!");
+      }
+    }
+  }
+}
+
+static void updateGhosts() {
+  unsigned long now = millis();
+  for (int i = 0; i < MAX_GHOST; i++) {
+    Ghost& g = ghosts[i];
+    if (!g.alive) continue;
+    float d2 = dist2(px, py, g.x, g.y);
+    float vx = 0, vy = 0;
+    float speed = g.guardian ? 0.55f : 0.42f;
+    if (d2 < 62 * 62 && d2 > 4) {  // persegue devagar quando perto
+      float len = sqrtf(d2);
+      vx = (px - g.x) / len * speed;
+      vy = (py - g.y) / len * speed;
+    } else {  // vagueia em volta de casa
+      if (now >= g.nextTurnMs) {
+        g.dir = (int8_t)((g.dir + 1 + (now / 700 + i) % 3) % 4);
+        g.nextTurnMs = now + 1100 + ((now + i * 613) % 900);
+      }
+      if (dist2(g.x, g.y, g.hx, g.hy) > 52 * 52) {  // volta pra casa
+        float len = sqrtf(dist2(g.x, g.y, g.hx, g.hy));
+        vx = (g.hx - g.x) / len * speed;
+        vy = (g.hy - g.y) / len * speed;
+      } else {
+        vx = g.dir == DIR_LEFT ? -speed : g.dir == DIR_RIGHT ? speed : 0;
+        vy = g.dir == DIR_UP ? -speed : g.dir == DIR_DOWN ? speed : 0;
+      }
+    }
+    if (boxFree(g.x + vx, g.y)) g.x += vx;
+    else g.nextTurnMs = 0;
+    if (boxFree(g.x, g.y + vy)) g.y += vy;
+    else g.nextTurnMs = 0;
+    if (d2 < 13 * 13) hurtPlayer(g.x, g.y);
+  }
 }
 
 static void updatePlay() {
-  // mapa: segurar A+B ou START no celular
+  // mapa: START no celular ou segurar A+B
   if (inStart) { state = ST_MAP; sfx(660, 70); return; }
-  if (M5.BtnA.isPressed() && M5.BtnB.isPressed()) {
+  if (heldA && heldB) {
     if (!bothHeldSince) bothHeldSince = millis();
     if (millis() - bothHeldSince > 550) {
       bothHeldSince = 0;
@@ -925,135 +1223,104 @@ static void updatePlay() {
     }
   } else bothHeldSince = 0;
 
-  // virar de direcao: toque duplo no BtnB
-  if (inB) {
-    unsigned long now = millis();
-    if (now - lastBTapMs < 280) {
-      facing = -facing;
+  // BtnB: toque gira 90 graus; segurar anda na direcao que olha
+  if (inB) { bDownMs = millis(); bWasHeld = true; }
+  if (bWasHeld && !heldB) {
+    if (millis() - bDownMs < 220) {
+      facing = (Dir)((facing + 3) % 4);  // DOWN->RIGHT->UP->LEFT (horario)
       sfx(500, 40);
-      lastBTapMs = 0;
-    } else lastBTapMs = now;
+    }
+    bWasHeld = false;
   }
-  if (vLeft) { facing = -1; px -= WALK_V; }
-  else if (vRight) { facing = 1; px += WALK_V; }
-  else if (M5.BtnB.isPressed() || vB) px += WALK_V * facing;
 
-  if (inA) {
-    if (jumps == 0) { vy = JUMP_V; jumps = 1; sfx(520, 70); }
-    else if (jumps == 1) {
-      vy = JUMP_V * 0.88f; jumps = 2; sfx(760, 70);
-      burst(px, py + 16, C_FLAME, 4);
+  float mx = 0, my = 0;
+  if (vLeft || vRight || vUp || vDown) {  // direcional do celular
+    mx = (vRight ? 1 : 0) - (vLeft ? 1 : 0);
+    my = (vDown ? 1 : 0) - (vUp ? 1 : 0);
+    if (mx && my) { mx *= 0.7071f; my *= 0.7071f; }
+    if (fabsf(mx) > fabsf(my)) facing = mx > 0 ? DIR_RIGHT : DIR_LEFT;
+    else if (my) facing = my > 0 ? DIR_DOWN : DIR_UP;
+  } else if (heldB && millis() - bDownMs >= 160) {
+    facingVec(mx, my);
+  }
+  walkingNow = (mx != 0 || my != 0);
+  if (walkingNow) {
+    float nx = px + mx * WALK_V, ny = py + my * WALK_V;
+    bool moved = false;
+    if (boxFree(nx, py)) { px = nx; moved = true; }
+    if (boxFree(px, ny)) { py = ny; moved = true; }
+    if (!moved) {  // bateu: porta trancada merece aviso
+      int tx = (int)((px + mx * 12) / TILE);
+      int ty = (int)((py + my * 12) / TILE);
+      char c = tileAt(tx, ty);
+      if (c == 'D' && millis() > toastUntil)
+        showToast("Trancada: ache a chave de pedra");
+      else if (c == 'E' && millis() > toastUntil)
+        showToast("Trancada: ache a chave do silencio");
     }
   }
 
-  float prevBottom = py + 16;
-  vy += GRAVITY;
-  if (vy > 9) vy = 9;
-  py += vy;
-  bool grounded = false;
-  if (py + 16 >= GROUND_Y) { py = GROUND_Y - 16; vy = 0; grounded = true; }
-  if (vy >= 0) {
-    for (int i = 0; i < nPlats; i++) {
-      if (px + 6 > plats[i].x && px - 6 < plats[i].x + plats[i].w &&
-          prevBottom <= plats[i].y + 2 && py + 16 >= plats[i].y) {
-        py = plats[i].y - 16; vy = 0; grounded = true;
-      }
-    }
-  }
-  if (grounded && !wasGrounded) burst(px, py + 16, C_BONE_D, 3);
-  wasGrounded = grounded;
-  if (grounded) jumps = 0;
+  if (inA && !(heldB && millis() - bDownMs > 300)) interactOrAttack();
+  if (state != ST_PLAY) return;
 
-  // limites e portas da sala
-  const RoomDef& c = ROOMS[room];
-  if (px < 14) {
-    if (!tryEnter(c.left, ROOM_W - 40)) px = 14;
-    else return;
-  }
-  if (px > ROOM_W - 14) {
-    if (!tryEnter(c.right, 40)) px = ROOM_W - 14;
-    else return;
-  }
-  // escada central: encostar e pular sobe; no topo, cair desce
-  if (fabsf(px - 240) < 16 && grounded && inA) {
-    if (c.up >= 0 && tryEnter(c.up, 240)) return;
-    if (c.down >= 0 && tryEnter(c.down, 240)) return;
-  }
+  // espinhos
+  if (tileAt((int)(px / TILE), (int)(py / TILE)) == '^')
+    hurtPlayer(px, py + 10);
 
-  for (int i = 0; i < nSpikes; i++)
-    if (rectHit(px - 5, py + 6, 10, 10, spikes[i].x, GROUND_Y - 9, spikes[i].w, 9))
-      hurtPlayer();
-
-  for (int i = 0; i < nGhosts; i++) {
-    if (!ghosts[i].alive) continue;
-    ghosts[i].x += ghosts[i].speed * ghosts[i].dir;
-    if (ghosts[i].x > ghosts[i].x1) ghosts[i].dir = -1;
-    if (ghosts[i].x < ghosts[i].x0) ghosts[i].dir = 1;
-    if (rectHit(px - 5, py, 10, 16, ghosts[i].x - 8, ghosts[i].y - 8, 16, 20)) {
-      if (vy > 1.5f && py + 16 < ghosts[i].y + 6) {  // pisao
-        ghosts[i].alive = false;
-        vy = -6.0f; jumps = 1;
-        sfx(980, 90);
-        burst(ghosts[i].x, ghosts[i].y, C_GHOST, 8);
-        showToast("Fantasma libertado!");
-      } else hurtPlayer();
-    }
-  }
-
-  for (int i = 0; i < nFlames; i++) {
-    if (rectHit(px - 7, py - 4, 14, 22, flames[i].x - 6, flames[i].y - 8, 12, 16)) {
-      flamesMask |= (1u << flames[i].id);
-      burst(flames[i].x, flames[i].y, C_FLAME, 8);
-      sfx(880, 100);
-      char buf[40];
+  // chamas das almas
+  for (int i = 0; i < TOTAL_FLAMES; i++) {
+    if (flamesMask & (1u << i)) continue;
+    float fx = FLAMES[i].tx * TILE + 8, fy = FLAMES[i].ty * TILE + 10;
+    if (dist2(px, py, fx, fy) < 13 * 13) {
+      flamesMask |= (1u << i);
+      burst(fx, fy - 6, C_FLAME, 9);
+      sfx(880, 110);
+      char buf[44];
       snprintf(buf, sizeof(buf), "Alma reacendida! %d/%d",
                flamesTotal(), TOTAL_FLAMES);
       showToast(buf);
       saveProgress();
-      buildRoom(room);  // remove a chama coletada
-      break;
     }
   }
-
-  if (keyX >= 0 && !(keysMask & (1u << keyId)) &&
-      rectHit(px - 7, py, 14, 16, keyX - 6, GROUND_Y - 34, 22, 22)) {
-    keysMask |= (1u << keyId);
-    sfx(1046, 160);
-    burst(keyX, GROUND_Y - 24, C_GOLD, 10);
-    showToast(keyId == 0 ? "Chave de pedra!" : "Chave do silencio!");
-    saveProgress();
-  }
-
-  // NPCs: encostar abre o dialogo
-  for (int i = 0; i < 3; i++) {
-    if (NPCS[i].room != room) continue;
-    if (fabsf(px - NPCS[i].x) < 18 && grounded) {
-      dialogNpc = i;
-      dialogLine = 0;
-      state = ST_DIALOG;
-      sfx(587, 80);
-      px += (px < NPCS[i].x ? -22 : 22);  // nao re-disparar ao sair
-      return;
-    }
-  }
-
-  // altar final
-  if (room == 9 && px > 414) {
-    if (flamesTotal() >= FLAMES_FOR_THRONE) {
-      finished = true;
+  // chaves
+  for (int k = 0; k < 2; k++) {
+    if (keysMask & (1u << k)) continue;
+    float kx = KEY_TILE[k][0] * TILE + 8, ky = KEY_TILE[k][1] * TILE + 10;
+    if (dist2(px, py, kx, ky) < 14 * 14) {
+      keysMask |= (1u << k);
+      sfx(1046, 170);
+      burst(kx, ky - 6, C_GOLD, 11);
+      showToast(k == 0 ? "Chave de pedra! A porta a leste abre"
+                       : "Chave do silencio! O trono espera");
       saveProgress();
-      cutIsOutro = true; cutLine = 0;
-      state = ST_CUTSCENE;
-      sfx(784, 200);
-      return;
     }
-    px = 414;
-    showToast("O altar pede mais almas...");
   }
 
-  camX = px - 90;
-  if (camX < 0) camX = 0;
-  if (camX > ROOM_W - SCR_W) camX = ROOM_W - SCR_W;
+  updateGhosts();
+
+  // regiao / capitulo novos
+  int8_t r = regionAt(px, py);
+  if (r >= 0 && r != curRegion) {
+    curRegion = r;
+    if (!(visitedMask & (1u << r))) {
+      visitedMask |= (1u << r);
+      saveProgress();
+    }
+    showToast(REGIONS[r].name);
+  }
+  uint8_t z = zoneAt(px);
+  if (z != curZone) {
+    bool novo = z > curZone && z > unlockedZone;
+    curZone = z;
+    if (z > unlockedZone) unlockedZone = z;
+    saveProgress();
+    if (novo) {  // entrou num capitulo novo: cutscene
+      cutLine = 0; cutIsOutro = false;
+      state = ST_CUTSCENE;
+      stateMs = millis();
+      sfx(392, 120);
+    }
+  }
 }
 
 // ---------- Setup / loop ----------
@@ -1065,8 +1332,12 @@ void setup() {
   M5.Speaker.setVolume(150);
   memset(parts, 0, sizeof(parts));
   loadProgress();
-  buildRoom(room);
-  px = 60; py = GROUND_Y - 16;
+  resetGhosts();
+  curZone = zoneAt(px);
+  curRegion = regionAt(px, py);
+  camX = px - SCR_W / 2;
+  camY = py - SCR_H / 2;
+  clampCam();
   chapterSel = unlockedZone;
   if (wifiOn) wifiStart();
   state = ST_MENU;
@@ -1085,14 +1356,17 @@ void loop() {
       if (inUp) { menuSel = (menuSel + 4) % 5; sfx(440, 40); }
       if (inA) {
         sfx(660, 60);
-        if (menuSel == 0) {  // continuar de onde parou
+        if (menuSel == 0) {  // continuar de onde parou (posicao salva)
           lives = 3;
-          enterRoom(room, 60);
+          resetGhosts();
+          curZone = zoneAt(px);
+          curRegion = regionAt(px, py);
+          camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
+          showToast(curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
           state = ST_PLAY;
         } else if (menuSel == 1) {  // novo jogo zera o save
           flamesMask = 0; keysMask = 0; visitedMask = 0;
           unlockedZone = 0; finished = false;
-          saveProgress();
           startZone(0, true);
         } else if (menuSel == 2) {
           chapterSel = unlockedZone;
@@ -1137,13 +1411,18 @@ void loop() {
         if (++dialogLine >= 4) state = ST_PLAY;
       }
       drawPlay();
-      if (dialogNpc >= 0 && dialogLine < 4)
-        drawDialogBox(NPCS[dialogNpc].name, NPCS[dialogNpc].lines[dialogLine],
-                      ROOMS[room].accentCol);
+      if (dialogLine < 4 && dialogIdx >= 0) {
+        if (dialogKind == 0)
+          drawDialogBox(NPCS[dialogIdx].name,
+                        NPCS[dialogIdx].lines[dialogLine], C_FLAME);
+        else
+          drawDialogBox(SIGNS[dialogIdx].title,
+                        SIGNS[dialogIdx].lines[dialogLine], C_GOLD);
+      }
       break;
 
     case ST_MAP:
-      if (inA) { sfx(660, 60); state = ST_PLAY; }
+      if (inA || inStart) { sfx(660, 60); state = ST_PLAY; }
       drawMap();
       break;
 
@@ -1156,14 +1435,10 @@ void loop() {
       drawMessage("A chama apagou...", "Mas a cripta espera voce.", C_BLOOD);
       if (inA && millis() - stateMs > 400) {
         lives = 3;
-        enterRoom(room, 60);
+        resetGhosts();
+        placeAtZone(curZone);
         state = ST_PLAY;
       }
-      break;
-
-    case ST_CLEAR:
-    case ST_ENDING:
-      state = ST_MENU;
       break;
   }
   delay(16);
