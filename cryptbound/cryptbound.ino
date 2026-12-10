@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.2.1)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.3.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -24,8 +24,11 @@
 //    B anda na direcao que olha, START abre o mapa.
 //    Sem celular/Wi-Fi, os botoes fisicos fazem tudo.
 //
-//  Trilha original em re menor no menu/mapa/cutscenes + SFX
-//  sintetizados (M5.Speaker.tone). Arte, historia, mundo e
+//  Trilha original de respeito (v0.3.0): sequenciador proprio
+//  nao-bloqueante com orgao/baixo/arpejo/sino/pad — tema do
+//  menu (~62s), exploracao por capitulo, tensao do Guardiao,
+//  cutscene, final, fanfarras e SFX em sequencias. Loading
+//  cinematografico sincronizado com a intro. Arte, historia,
 //  personagens 100% originais, desenhados por codigo.
 //  Save em NVS: posicao, direcao, almas, chaves, regioes
 //  visitadas, zona liberada, som e Wi-Fi.
@@ -41,12 +44,16 @@
 
 // ---------- Tipos (antes de qualquer funcao: licao do .ino) ----------
 enum GameState {
-  ST_MENU, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
+  ST_LOADING, ST_MENU, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
   ST_DIALOG, ST_DEAD
 };
 enum Dir { DIR_DOWN = 0, DIR_LEFT = 1, DIR_UP = 2, DIR_RIGHT = 3 };
 
-struct Note     { float freq; uint16_t durMs; uint16_t gapMs; };
+struct MEvent   { uint16_t step; uint8_t midi; uint8_t dur; uint8_t voice; };
+struct SongDef  { const MEvent* ev; uint16_t count; uint16_t stepMs;
+                  uint16_t loopSteps; bool loop; };
+struct SfxNote  { uint16_t atMs; uint16_t freq; uint16_t durMs; uint8_t chan; };
+struct SfxDef   { const SfxNote* notes; uint8_t count; uint16_t totalMs; };
 struct Particle { float x, y, vx, vy; uint16_t col; uint8_t life; };
 struct FlameDef { int8_t tx, ty; };
 struct NpcDef   { int8_t tx, ty; const char* name; const char* lines[4]; };
@@ -257,6 +264,12 @@ static uint8_t dialogLine = 0;
 static unsigned long stateMs = 0;
 static char toast[44] = "";
 static unsigned long toastUntil = 0;
+// loading cinematografico (boot longo / transicoes curtas)
+static bool loadingBoot = true;
+static unsigned long loadingStartMs = 0;
+static uint8_t loadingStage = 0;
+static GameState loadingDest = ST_MENU;
+static const char* loadingTitle = "CRYPTBOUND";
 
 // Jogador (posicao em px do mundo, centro do boneco)
 static float px, py;
@@ -386,31 +399,369 @@ static void pollInput() {
   prevVUp = vUp; prevVDown = vDown; prevVStart = vStart;
 }
 
-// ---------- Audio ----------
-static const Note MENU_SONG[] = {
-  {146.83f, 420, 120}, {174.61f, 420, 120}, {220.00f, 640, 260},
-  {196.00f, 420, 120}, {174.61f, 420, 120}, {164.81f, 640, 420},
-  {146.83f, 420, 120}, {130.81f, 420, 120}, {138.59f, 760, 520},
-  {146.83f, 900, 900},
+// ---------- Audio: sequenciador da trilha (v0.3.0) ----------
+// Tabelas geradas por scripts/gen_music.py (fonte unica das notas).
+// Vozes/canais do M5.Speaker: 0 orgao, 1 SFX, 2 baixo, 3 arpejo,
+// 4 sino/caixa de musica, 5 pad, 6 SFX camada. Nada bloqueia:
+// musicTick()/sfxTick() so disparam notas vencidas a cada loop.
+// [MUSIC-TABLES-BEGIN] gerado por scripts/gen_music.py — nao editar a mao
+enum SongId { SONG_NONE = -1, SONG_LOADING, SONG_MENU, SONG_EXPLORE0, SONG_EXPLORE1, SONG_EXPLORE2, SONG_TENSION, SONG_CUTSCENE, SONG_ENDING, SONG_FAN_SOUL, SONG_FAN_KEY, SONG_FAN_SECRET, SONG_FAN_CHAPTER, SONG_FAN_DEATH, SONG_COUNT };
+static const MEvent EV_LOADING[] = {
+  {0,50,16,1},{0,57,16,4},{0,74,4,3},{4,77,4,3},{4,86,3,3},{8,81,3,0},
+  {8,89,3,3},{11,79,1,0},{12,62,4,0},{12,65,4,2},{12,69,4,4},{12,77,2,0},
+  {12,93,3,3},{14,76,2,0},
 };
-static uint8_t songStep = 0;
-static unsigned long songNextMs = 0;
-static const int CH_MUSIC = 0, CH_SUB = 2, CH_SFX = 1;
+static const MEvent EV_MENU[] = {
+  {0,50,8,1},{0,62,2,2},{0,69,8,4},{0,74,4,3},{2,65,2,2},{4,69,2,2},
+  {4,77,4,3},{6,65,2,2},{8,50,8,1},{8,62,2,2},{8,69,8,4},{8,81,6,3},
+  {10,65,2,2},{12,69,2,2},{14,65,2,2},{14,79,2,3},{16,46,8,1},{16,58,2,2},
+  {16,65,8,4},{16,77,4,3},{18,62,2,2},{20,65,2,2},{20,76,4,3},{22,62,2,2},
+  {24,45,8,1},{24,57,2,2},{24,64,8,4},{24,76,4,3},{26,61,2,2},{28,64,2,2},
+  {28,73,4,3},{30,61,2,2},{32,50,7,1},{32,62,1,2},{32,69,8,4},{32,74,2,0},
+  {32,81,4,3},{33,65,1,2},{34,69,1,2},{34,77,2,0},{35,65,1,2},{36,57,3,1},
+  {36,62,1,2},{36,81,4,0},{37,65,1,2},{38,69,1,2},{39,65,1,2},{40,46,7,1},
+  {40,58,1,2},{40,65,8,4},{40,70,2,0},{41,62,1,2},{42,65,1,2},{42,74,2,0},
+  {43,62,1,2},{44,53,3,1},{44,58,1,2},{44,77,4,0},{45,62,1,2},{46,65,1,2},
+  {47,62,1,2},{48,53,1,2},{48,53,7,1},{48,60,8,4},{48,81,3,0},{49,57,1,2},
+  {50,60,1,2},{51,57,1,2},{51,79,1,0},{52,53,1,2},{52,60,3,1},{52,77,2,0},
+  {53,57,1,2},{54,60,1,2},{54,76,2,0},{55,57,1,2},{56,45,7,1},{56,57,1,2},
+  {56,64,8,4},{56,76,4,0},{57,61,1,2},{58,64,1,2},{59,61,1,2},{60,52,3,1},
+  {60,57,1,2},{60,73,4,0},{61,61,1,2},{62,64,1,2},{63,61,1,2},{64,43,7,1},
+  {64,55,1,2},{64,62,8,4},{64,74,2,0},{64,81,4,3},{65,58,1,2},{66,62,1,2},
+  {66,79,2,0},{67,58,1,2},{68,50,3,1},{68,55,1,2},{68,82,4,0},{69,58,1,2},
+  {70,62,1,2},{71,58,1,2},{72,50,7,1},{72,62,1,2},{72,69,8,4},{72,81,3,0},
+  {73,65,1,2},{74,69,1,2},{75,65,1,2},{75,79,1,0},{76,57,3,1},{76,62,1,2},
+  {76,77,2,0},{77,65,1,2},{78,69,1,2},{78,76,2,0},{79,65,1,2},{80,46,7,1},
+  {80,58,1,2},{80,65,8,4},{80,77,4,0},{81,62,1,2},{82,65,1,2},{83,62,1,2},
+  {84,53,3,1},{84,58,1,2},{84,74,4,0},{85,62,1,2},{86,65,1,2},{87,62,1,2},
+  {88,45,7,1},{88,57,1,2},{88,64,8,4},{88,73,6,0},{89,61,1,2},{90,64,1,2},
+  {91,61,1,2},{92,52,3,1},{92,57,1,2},{93,61,1,2},{94,64,1,2},{95,61,1,2},
+  {95,74,1,0},{96,50,7,1},{96,62,1,2},{96,69,8,4},{96,86,2,0},{96,86,4,3},
+  {97,65,1,2},{98,69,1,2},{98,84,2,0},{99,65,1,2},{100,57,3,1},{100,62,1,2},
+  {100,81,4,0},{101,65,1,2},{102,69,1,2},{103,65,1,2},{104,46,7,1},{104,58,1,2},
+  {104,65,8,4},{104,82,4,0},{105,62,1,2},{106,65,1,2},{107,62,1,2},{108,53,3,1},
+  {108,58,1,2},{108,81,2,0},{109,62,1,2},{110,65,1,2},{110,79,2,0},{111,62,1,2},
+  {112,43,7,1},{112,55,1,2},{112,62,8,4},{112,79,2,0},{113,58,1,2},{114,62,1,2},
+  {114,82,2,0},{115,58,1,2},{116,50,3,1},{116,55,1,2},{116,86,4,0},{117,58,1,2},
+  {118,62,1,2},{119,58,1,2},{120,45,7,1},{120,57,1,2},{120,64,8,4},{120,81,4,0},
+  {121,61,1,2},{122,64,1,2},{123,61,1,2},{124,52,3,1},{124,57,1,2},{124,85,4,0},
+  {125,61,1,2},{126,64,1,2},{127,61,1,2},{128,50,7,1},{128,62,1,2},{128,69,8,4},
+  {128,77,2,0},{128,86,4,3},{129,65,1,2},{130,69,1,2},{130,81,2,0},{131,65,1,2},
+  {132,57,3,1},{132,62,1,2},{132,86,4,0},{133,65,1,2},{134,69,1,2},{135,65,1,2},
+  {136,53,1,2},{136,53,7,1},{136,60,8,4},{136,84,4,0},{137,57,1,2},{138,60,1,2},
+  {139,57,1,2},{140,53,1,2},{140,60,3,1},{140,81,4,0},{141,57,1,2},{142,60,1,2},
+  {143,57,1,2},{144,46,7,1},{144,58,1,2},{144,65,8,4},{144,82,3,0},{145,62,1,2},
+  {146,65,1,2},{147,62,1,2},{147,81,1,0},{148,53,3,1},{148,58,1,2},{148,79,2,0},
+  {149,62,1,2},{150,65,1,2},{150,77,2,0},{151,62,1,2},{152,45,7,1},{152,57,1,2},
+  {152,64,8,4},{152,76,4,0},{153,61,1,2},{154,64,1,2},{155,61,1,2},{156,52,3,1},
+  {156,57,1,2},{156,73,3,0},{157,61,1,2},{158,64,1,2},{159,61,1,2},{159,74,1,0},
+};
+static const MEvent EV_EXPLORE0[] = {
+  {0,50,8,1},{0,57,8,4},{0,74,8,3},{8,50,8,1},{8,57,8,4},{16,46,8,1},
+  {16,53,8,4},{16,77,6,3},{22,76,2,3},{24,48,8,4},{24,53,8,1},{32,50,8,1},
+  {32,57,8,4},{32,81,4,3},{36,79,4,3},{40,43,8,1},{40,50,8,4},{48,46,8,1},
+  {48,53,8,4},{48,77,4,3},{52,76,4,3},{56,45,8,1},{56,52,8,4},{64,50,8,1},
+  {64,57,8,4},{64,74,8,3},{72,50,8,1},{72,57,8,4},{80,46,8,1},{80,53,8,4},
+  {80,70,4,3},{84,74,4,3},{88,48,8,4},{88,53,8,1},{96,43,8,1},{96,50,8,4},
+  {96,69,4,3},{100,73,4,3},{104,50,8,1},{104,57,8,4},{112,46,8,1},{112,53,8,4},
+  {112,74,6,3},{118,77,2,3},{120,45,8,1},{120,52,8,4},
+};
+static const MEvent EV_EXPLORE1[] = {
+  {0,50,8,1},{0,57,8,4},{0,65,2,2},{0,74,8,3},{4,57,4,1},{4,65,2,2},
+  {8,50,8,1},{8,57,8,4},{8,65,2,2},{12,57,4,1},{12,65,2,2},{16,46,8,1},
+  {16,53,8,4},{16,62,2,2},{16,77,6,3},{20,53,4,1},{20,62,2,2},{22,76,2,3},
+  {24,48,8,4},{24,53,8,1},{24,57,2,2},{28,57,2,2},{28,60,4,1},{32,50,8,1},
+  {32,57,8,4},{32,65,2,2},{32,81,4,3},{36,57,4,1},{36,65,2,2},{36,79,4,3},
+  {40,43,8,1},{40,50,8,4},{40,58,2,2},{44,50,4,1},{44,58,2,2},{48,46,8,1},
+  {48,53,8,4},{48,62,2,2},{48,77,4,3},{52,53,4,1},{52,62,2,2},{52,76,4,3},
+  {56,45,8,1},{56,52,8,4},{56,61,2,2},{60,52,4,1},{60,61,2,2},{64,50,8,1},
+  {64,57,8,4},{64,65,2,2},{64,74,8,3},{68,57,4,1},{68,65,2,2},{72,50,8,1},
+  {72,57,8,4},{72,65,2,2},{76,57,4,1},{76,65,2,2},{80,46,8,1},{80,53,8,4},
+  {80,62,2,2},{80,70,4,3},{84,53,4,1},{84,62,2,2},{84,74,4,3},{88,48,8,4},
+  {88,53,8,1},{88,57,2,2},{92,57,2,2},{92,60,4,1},{96,43,8,1},{96,50,8,4},
+  {96,58,2,2},{96,69,4,3},{100,50,4,1},{100,58,2,2},{100,73,4,3},{104,50,8,1},
+  {104,57,8,4},{104,65,2,2},{108,57,4,1},{108,65,2,2},{112,46,8,1},{112,53,8,4},
+  {112,62,2,2},{112,74,6,3},{116,53,4,1},{116,62,2,2},{118,77,2,3},{120,45,8,1},
+  {120,52,8,4},{120,61,2,2},{124,52,4,1},{124,61,2,2},
+};
+static const MEvent EV_EXPLORE2[] = {
+  {0,50,8,1},{0,57,8,4},{0,62,1,2},{0,62,8,0},{0,74,8,3},{2,69,1,2},
+  {3,65,1,2},{4,57,4,1},{6,69,1,2},{8,50,8,1},{8,57,8,4},{8,62,1,2},
+  {10,69,1,2},{11,65,1,2},{12,57,4,1},{14,69,1,2},{16,46,8,1},{16,53,8,4},
+  {16,58,1,2},{16,65,6,0},{16,77,6,3},{18,65,1,2},{19,62,1,2},{20,53,4,1},
+  {22,64,2,0},{22,65,1,2},{22,76,2,3},{24,48,8,4},{24,53,1,2},{24,53,8,1},
+  {26,60,1,2},{27,57,1,2},{28,60,4,1},{30,60,1,2},{32,50,8,1},{32,57,8,4},
+  {32,62,1,2},{32,69,4,0},{32,81,4,3},{34,69,1,2},{35,65,1,2},{36,57,4,1},
+  {36,67,4,0},{36,79,4,3},{38,69,1,2},{40,43,8,1},{40,50,8,4},{40,55,1,2},
+  {42,62,1,2},{43,58,1,2},{44,50,4,1},{46,62,1,2},{48,46,8,1},{48,53,8,4},
+  {48,58,1,2},{48,65,4,0},{48,77,4,3},{50,65,1,2},{51,62,1,2},{52,53,4,1},
+  {52,64,4,0},{52,76,4,3},{54,65,1,2},{56,45,8,1},{56,52,8,4},{56,57,1,2},
+  {58,64,1,2},{59,61,1,2},{60,52,4,1},{62,64,1,2},{64,50,8,1},{64,57,8,4},
+  {64,62,1,2},{64,62,8,0},{64,74,8,3},{66,69,1,2},{67,65,1,2},{68,57,4,1},
+  {70,69,1,2},{72,50,8,1},{72,57,8,4},{72,62,1,2},{74,69,1,2},{75,65,1,2},
+  {76,57,4,1},{78,69,1,2},{80,46,8,1},{80,53,8,4},{80,58,1,2},{80,58,4,0},
+  {80,70,4,3},{82,65,1,2},{83,62,1,2},{84,53,4,1},{84,62,4,0},{84,74,4,3},
+  {86,65,1,2},{88,48,8,4},{88,53,1,2},{88,53,8,1},{90,60,1,2},{91,57,1,2},
+  {92,60,4,1},{94,60,1,2},{96,43,8,1},{96,50,8,4},{96,55,1,2},{96,57,4,0},
+  {96,69,4,3},{98,62,1,2},{99,58,1,2},{100,50,4,1},{100,61,4,0},{100,73,4,3},
+  {102,62,1,2},{104,50,8,1},{104,57,8,4},{104,62,1,2},{106,69,1,2},{107,65,1,2},
+  {108,57,4,1},{110,69,1,2},{112,46,8,1},{112,53,8,4},{112,58,1,2},{112,62,6,0},
+  {112,74,6,3},{114,65,1,2},{115,62,1,2},{116,53,4,1},{118,65,1,2},{118,65,2,0},
+  {118,77,2,3},{120,45,8,1},{120,52,8,4},{120,57,1,2},{122,64,1,2},{123,61,1,2},
+  {124,52,4,1},{126,64,1,2},
+};
+static const MEvent EV_TENSION[] = {
+  {0,38,2,5},{0,50,1,1},{1,50,1,1},{2,50,1,1},{3,38,1,5},{3,50,1,1},
+  {4,50,1,1},{5,50,1,1},{6,51,1,1},{7,50,1,1},{8,38,2,5},{8,50,1,1},
+  {8,75,4,0},{9,50,1,1},{10,50,1,1},{11,38,1,5},{11,50,1,1},{12,50,1,1},
+  {12,68,4,3},{12,74,4,0},{13,50,1,1},{14,51,1,1},{15,50,1,1},{16,38,2,5},
+  {16,50,1,1},{17,50,1,1},{18,50,1,1},{19,38,1,5},{19,50,1,1},{20,50,1,1},
+  {21,50,1,1},{22,51,1,1},{23,50,1,1},{24,38,2,5},{24,50,1,1},{24,68,4,0},
+  {25,50,1,1},{26,50,1,1},{27,38,1,5},{27,50,1,1},{28,50,1,1},{28,67,4,0},
+  {28,68,4,3},{29,50,1,1},{30,51,1,1},{31,50,1,1},{32,38,2,5},{32,50,1,1},
+  {33,50,1,1},{34,50,1,1},{35,38,1,5},{35,50,1,1},{36,50,1,1},{37,50,1,1},
+  {38,51,1,1},{39,50,1,1},{40,38,2,5},{40,50,1,1},{40,73,4,0},{41,50,1,1},
+  {42,50,1,1},{43,38,1,5},{43,50,1,1},{44,50,1,1},{44,68,4,3},{44,75,4,0},
+  {45,50,1,1},{46,51,1,1},{47,50,1,1},{48,38,2,5},{48,50,1,1},{49,50,1,1},
+  {50,50,1,1},{51,38,1,5},{51,50,1,1},{52,50,1,1},{53,50,1,1},{54,51,1,1},
+  {55,50,1,1},{56,38,2,5},{56,50,1,1},{56,74,8,0},{57,50,1,1},{58,50,1,1},
+  {59,38,1,5},{59,50,1,1},{60,50,1,1},{60,68,4,3},{61,50,1,1},{62,51,1,1},
+  {63,50,1,1},
+};
+static const MEvent EV_CUTSCENE[] = {
+  {0,50,8,1},{0,74,1,3},{0,74,4,3},{1,77,1,3},{2,81,1,3},{3,77,1,3},
+  {4,77,4,3},{4,81,1,3},{5,77,1,3},{6,74,1,3},{7,77,1,3},{8,70,1,3},
+  {9,74,1,3},{10,77,1,3},{11,74,1,3},{12,77,1,3},{13,74,1,3},{14,70,1,3},
+  {15,74,1,3},{16,53,8,1},{16,65,1,3},{16,81,4,3},{17,69,1,3},{18,72,1,3},
+  {19,69,1,3},{20,72,1,3},{20,79,4,3},{21,69,1,3},{22,65,1,3},{23,69,1,3},
+  {24,69,1,3},{25,73,1,3},{26,76,1,3},{27,73,1,3},{28,76,1,3},{29,73,1,3},
+  {30,69,1,3},{31,73,1,3},{32,50,8,1},{32,74,1,3},{32,77,4,3},{33,77,1,3},
+  {34,81,1,3},{35,77,1,3},{36,76,4,3},{36,81,1,3},{37,77,1,3},{38,74,1,3},
+  {39,77,1,3},{40,67,1,3},{41,70,1,3},{42,74,1,3},{43,70,1,3},{44,74,1,3},
+  {45,70,1,3},{46,67,1,3},{47,70,1,3},{48,46,8,1},{48,70,1,3},{48,76,4,3},
+  {49,74,1,3},{50,77,1,3},{51,74,1,3},{52,73,4,3},{52,77,1,3},{53,74,1,3},
+  {54,70,1,3},{55,74,1,3},{56,69,1,3},{57,73,1,3},{58,76,1,3},{59,73,1,3},
+  {60,76,1,3},{61,73,1,3},{62,69,1,3},{63,73,1,3},
+};
+static const MEvent EV_ENDING[] = {
+  {0,50,7,1},{0,62,1,2},{0,69,8,4},{0,78,2,0},{1,66,1,2},{2,69,1,2},
+  {2,81,2,0},{3,66,1,2},{4,57,3,1},{4,62,1,2},{4,86,4,0},{5,66,1,2},
+  {6,69,1,2},{7,66,1,2},{8,47,7,1},{8,59,1,2},{8,66,8,4},{8,85,4,0},
+  {9,62,1,2},{10,66,1,2},{11,62,1,2},{12,54,3,1},{12,59,1,2},{12,83,4,0},
+  {13,62,1,2},{14,66,1,2},{15,62,1,2},{16,43,7,1},{16,55,1,2},{16,62,8,4},
+  {16,81,2,0},{17,59,1,2},{18,62,1,2},{18,79,2,0},{19,59,1,2},{20,50,3,1},
+  {20,55,1,2},{20,78,4,0},{21,59,1,2},{22,62,1,2},{23,59,1,2},{24,45,7,1},
+  {24,57,1,2},{24,64,8,4},{24,76,6,0},{25,61,1,2},{26,64,1,2},{27,61,1,2},
+  {28,52,3,1},{28,57,1,2},{29,61,1,2},{30,64,1,2},{30,78,2,0},{31,61,1,2},
+  {32,50,7,1},{32,62,1,2},{32,69,8,4},{32,78,2,0},{33,66,1,2},{34,69,1,2},
+  {34,81,2,0},{35,66,1,2},{36,57,3,1},{36,62,1,2},{36,86,4,0},{37,66,1,2},
+  {38,69,1,2},{39,66,1,2},{40,47,7,1},{40,59,1,2},{40,66,8,4},{40,85,4,0},
+  {41,62,1,2},{42,66,1,2},{43,62,1,2},{44,54,3,1},{44,59,1,2},{44,83,4,0},
+  {45,62,1,2},{46,66,1,2},{47,62,1,2},{48,52,1,2},{48,52,7,1},{48,59,8,4},
+  {48,81,4,0},{49,55,1,2},{50,59,1,2},{51,55,1,2},{52,52,1,2},{52,59,3,1},
+  {52,79,4,0},{53,55,1,2},{54,59,1,2},{55,55,1,2},{56,45,7,1},{56,57,1,2},
+  {56,64,8,4},{56,78,4,0},{57,61,1,2},{58,64,1,2},{59,61,1,2},{60,52,3,1},
+  {60,57,1,2},{60,76,4,0},{61,61,1,2},{62,64,1,2},{63,61,1,2},{64,43,7,1},
+  {64,55,2,2},{64,62,8,4},{64,74,4,3},{66,59,2,2},{68,62,2,2},{68,78,4,3},
+  {70,59,2,2},{72,45,7,1},{72,57,2,2},{72,64,8,4},{72,76,4,3},{74,61,2,2},
+  {76,64,2,2},{76,73,4,3},{78,61,2,2},{80,50,7,1},{80,62,2,2},{80,69,8,4},
+  {80,74,8,3},{82,66,2,2},{84,69,2,2},{86,66,2,2},{88,50,7,1},{88,62,2,2},
+  {88,69,8,4},{88,86,8,3},{90,66,2,2},{92,69,2,2},{94,66,2,2},
+};
+static const MEvent EV_FAN_SOUL[] = {
+  {0,50,8,1},{0,74,3,2},{0,81,3,3},{2,77,3,2},{2,86,5,3},{4,81,4,2},
+};
+static const MEvent EV_FAN_KEY[] = {
+  {0,50,8,1},{0,74,2,0},{2,77,2,0},{4,81,2,0},{6,86,8,0},{6,89,8,3},
+  {8,50,6,1},{8,57,6,4},
+};
+static const MEvent EV_FAN_SECRET[] = {
+  {0,50,16,1},{0,74,4,3},{4,68,4,3},{8,69,4,3},{12,74,4,3},
+};
+static const MEvent EV_FAN_CHAPTER[] = {
+  {0,50,8,1},{0,62,8,0},{0,65,8,2},{4,74,4,3},{8,57,8,1},{8,61,8,0},
+  {8,64,8,2},{12,69,4,3},
+};
+static const MEvent EV_FAN_DEATH[] = {
+  {0,50,16,1},{0,74,4,0},{4,73,4,0},{8,70,4,0},{12,69,4,0},
+};
+static const SongDef SONGS[SONG_COUNT] = {
+  {EV_LOADING, 14, 400, 16, false},  // LOADING
+  {EV_MENU, 258, 390, 160, true},  // MENU
+  {EV_EXPLORE0, 46, 430, 128, true},  // EXPLORE0
+  {EV_EXPLORE1, 94, 415, 128, true},  // EXPLORE1
+  {EV_EXPLORE2, 140, 400, 128, true},  // EXPLORE2
+  {EV_TENSION, 91, 240, 64, true},  // TENSION
+  {EV_CUTSCENE, 76, 460, 64, true},  // CUTSCENE
+  {EV_ENDING, 137, 360, 96, true},  // ENDING
+  {EV_FAN_SOUL, 6, 150, 8, false},  // FAN_SOUL
+  {EV_FAN_KEY, 8, 160, 14, false},  // FAN_KEY
+  {EV_FAN_SECRET, 5, 220, 16, false},  // FAN_SECRET
+  {EV_FAN_CHAPTER, 8, 220, 16, false},  // FAN_CHAPTER
+  {EV_FAN_DEATH, 5, 320, 16, false},  // FAN_DEATH
+};
+enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_COUNT };
+static const SfxNote SFXN_STEP_A[] = {{0,147,45,1}};
+static const SfxNote SFXN_STEP_B[] = {{0,131,45,1}};
+static const SfxNote SFXN_TURN[] = {{0,440,35,1},{35,587,45,1}};
+static const SfxNote SFXN_MENU_MOVE[] = {{0,440,40,1}};
+static const SfxNote SFXN_MENU_OK[] = {{0,587,60,1},{60,880,90,1}};
+static const SfxNote SFXN_MENU_BACK[] = {{0,440,50,1},{50,294,80,1}};
+static const SfxNote SFXN_LOCKED[] = {{0,147,90,1},{90,131,130,1}};
+static const SfxNote SFXN_ATTACK[] = {{0,1175,30,1},{30,880,30,1},{60,698,50,1}};
+static const SfxNote SFXN_GHOST_FREED[] = {{0,1175,70,1},{60,880,70,6},{120,698,120,1}};
+static const SfxNote SFXN_GUARDIAN_HIT[] = {{0,156,140,1},{0,208,140,6}};
+static const SfxNote SFXN_HURT[] = {{0,220,90,1},{80,156,160,1}};
+static const SfxNote SFXN_DIALOG[] = {{0,698,45,1}};
+static const SfxNote SFXN_SIGN[] = {{0,587,55,1},{55,698,70,1}};
+static const SfxNote SFXN_DOOR_LOCKED[] = {{0,73,110,1},{130,73,110,1}};
+static const SfxNote SFXN_DOOR_OPEN[] = {{0,147,120,1},{110,156,120,1},{220,165,160,1},{360,220,140,6}};
+static const SfxNote SFXN_ALTAR_DENIED[] = {{0,220,140,1},{140,156,220,1}};
+static const SfxNote SFXN_MAP[] = {{0,698,60,1},{60,587,90,1}};
+static const SfxNote SFXN_CANDLE[] = {{0,1175,120,1},{90,1760,160,6}};
+static const SfxDef SFXS[SFX_COUNT] = {
+  {SFXN_STEP_A, 1, 45},  // STEP_A
+  {SFXN_STEP_B, 1, 45},  // STEP_B
+  {SFXN_TURN, 2, 80},  // TURN
+  {SFXN_MENU_MOVE, 1, 40},  // MENU_MOVE
+  {SFXN_MENU_OK, 2, 150},  // MENU_OK
+  {SFXN_MENU_BACK, 2, 130},  // MENU_BACK
+  {SFXN_LOCKED, 2, 220},  // LOCKED
+  {SFXN_ATTACK, 3, 110},  // ATTACK
+  {SFXN_GHOST_FREED, 3, 240},  // GHOST_FREED
+  {SFXN_GUARDIAN_HIT, 2, 140},  // GUARDIAN_HIT
+  {SFXN_HURT, 2, 240},  // HURT
+  {SFXN_DIALOG, 1, 45},  // DIALOG
+  {SFXN_SIGN, 2, 125},  // SIGN
+  {SFXN_DOOR_LOCKED, 2, 240},  // DOOR_LOCKED
+  {SFXN_DOOR_OPEN, 4, 500},  // DOOR_OPEN
+  {SFXN_ALTAR_DENIED, 2, 360},  // ALTAR_DENIED
+  {SFXN_MAP, 2, 150},  // MAP
+  {SFXN_CANDLE, 2, 250},  // CANDLE
+};
+// [MUSIC-TABLES-END]
 
-static void sfx(float f, uint16_t d) {
-  if (soundOn) M5.Speaker.tone(f, d, CH_SFX, true);
+static const uint8_t VOICE_CHAN[6] = {0, 2, 3, 4, 5, 6};  // pulso -> canal 6
+static int8_t curSong = SONG_NONE;
+static unsigned long songStartMs = 0;
+static uint16_t songNextEv = 0;
+static uint32_t curSongLoop = 0;
+static int8_t fanSong = SONG_NONE;              // fanfarra por cima
+static unsigned long fanStartMs = 0;
+static uint16_t fanNextEv = 0;
+static int8_t curSfx = -1;
+static unsigned long sfxStartMs = 0;
+static uint8_t sfxNextNote = 0;
+static int8_t sfxPitch = 0;                     // semitons (dialogo)
+static unsigned long lastStepSfxMs = 0;
+static char prevTileChar = 0;
+static bool stepSfxAlt = false;
+
+static float midiFreq(uint8_t midi) {
+  return 440.0f * powf(2.0f, ((float)midi - 69.0f) / 12.0f);
+}
+static void playEvent(const SongDef& song, const MEvent& e) {
+  uint16_t durMs = (uint16_t)(e.dur * song.stepMs);
+  if (e.voice == 3) durMs = (uint16_t)(durMs * 1.6f);       // sino ressoa
+  else if (e.voice != 5) durMs = (uint16_t)(durMs * 0.96f); // respiro
+  M5.Speaker.tone(midiFreq(e.midi), durMs, VOICE_CHAN[e.voice], true);
+}
+// dispara eventos vencidos de um tema; retorna false se tema 1x acabou
+static bool tickSong(int8_t id, unsigned long startMs, uint16_t& nextEv) {
+  const SongDef& song = SONGS[id];
+  unsigned long elapsed = millis() - startMs;
+  uint32_t stepNow = elapsed / song.stepMs;
+  if (song.loop) {
+    uint32_t loopIdx = stepNow / song.loopSteps;
+    uint32_t stepInLoop = stepNow % song.loopSteps;
+    // eventos do loop atual ainda nao disparados (e os que ficaram
+    // para tras na virada do loop, no maximo 1 passo de atraso)
+    while (nextEv < song.count && song.ev[nextEv].step <= stepInLoop)
+      playEvent(song, song.ev[nextEv++]);
+    if (nextEv >= song.count && loopIdx != curSongLoop) {
+      curSongLoop = loopIdx;  // virou o loop: recomeca os eventos
+      nextEv = 0;
+    }
+    return true;
+  }
+  while (nextEv < song.count && song.ev[nextEv].step <= stepNow)
+    playEvent(song, song.ev[nextEv++]);
+  return stepNow < song.loopSteps;
+}
+static void startSong(int8_t id) {
+  if (id == curSong) return;
+  curSong = id;
+  songStartMs = millis();
+  songNextEv = 0;
+  curSongLoop = 0;
+}
+static void playFanfare(int8_t id) {
+  if (!soundOn) return;
+  fanSong = id;
+  fanStartMs = millis();
+  fanNextEv = 0;
+}
+static void sfxPlay(int8_t id, int8_t pitch = 0) {
+  if (!soundOn) return;
+  curSfx = id;
+  sfxStartMs = millis();
+  sfxNextNote = 0;
+  sfxPitch = pitch;
+}
+static void sfxTick() {
+  if (!soundOn || curSfx < 0) return;
+  const SfxDef& def = SFXS[curSfx];
+  unsigned long elapsed = millis() - sfxStartMs;
+  while (sfxNextNote < def.count && def.notes[sfxNextNote].atMs <= elapsed) {
+    const SfxNote& n = def.notes[sfxNextNote++];
+    float f = n.freq * powf(2.0f, sfxPitch / 12.0f);
+    M5.Speaker.tone(f, n.durMs, n.chan, true);
+  }
+  if (elapsed > (unsigned long)def.totalMs + 60) curSfx = -1;
+}
+// qual tema toca agora (loading/menu/exploracao/tensao/cutscene/final)
+static int8_t desiredSong() {
+  switch (state) {
+    case ST_LOADING: return loadingBoot ? SONG_LOADING : curSong;
+    case ST_MENU: case ST_CHAPTERS: return SONG_MENU;
+    case ST_CUTSCENE: return cutIsOutro ? SONG_ENDING : SONG_CUTSCENE;
+    case ST_DEAD: return SONG_NONE;
+    default: break;  // PLAY / MAP / DIALOG: mundo
+  }
+  Ghost& g = ghosts[MAX_GHOST - 1];
+  bool nearGuardian = g.alive && (curRegion == 8 ||
+      (px - g.x) * (px - g.x) + (py - g.y) * (py - g.y) < 220.0f * 220.0f);
+  if (nearGuardian) return SONG_TENSION;
+  return curZone == 0 ? SONG_EXPLORE0
+       : curZone == 1 ? SONG_EXPLORE1 : SONG_EXPLORE2;
 }
 static void musicTick() {
+  sfxTick();
   if (!soundOn) return;
-  if (state != ST_MENU && state != ST_CHAPTERS &&
-      state != ST_CUTSCENE && state != ST_MAP) return;
-  unsigned long now = millis();
-  if (songNextMs && (long)(now - songNextMs) < 0) return;
-  const Note& n = MENU_SONG[songStep];
-  songStep = (songStep + 1) % (sizeof(MENU_SONG) / sizeof(MENU_SONG[0]));
-  M5.Speaker.tone(n.freq, n.durMs, CH_MUSIC, true);
-  M5.Speaker.tone(n.freq / 2.0f, n.durMs, CH_SUB, true);
-  songNextMs = now + n.durMs + n.gapMs;
+  int8_t want = desiredSong();
+  if (want != curSong) {
+    // troca na fronteira do compasso (sem cortar a frase), exceto
+    // entradas cinematograficas (loading/menu/cutscene/final/morte)
+    bool immediate = want == SONG_LOADING || want == SONG_MENU ||
+                     want == SONG_CUTSCENE || want == SONG_ENDING ||
+                     want == SONG_NONE || curSong == SONG_NONE ||
+                     curSong == SONG_LOADING;
+    bool atBar = true;
+    if (curSong >= 0 && SONGS[curSong].loop) {
+      uint32_t stepNow = (millis() - songStartMs) / SONGS[curSong].stepMs;
+      atBar = (stepNow % 8) == 0;
+    }
+    if (immediate || atBar) {
+      if (want == SONG_NONE) { M5.Speaker.stop(); curSong = SONG_NONE; }
+      else startSong(want);
+    }
+  }
+  if (fanSong >= 0) {  // fanfarra tem prioridade; tema retoma depois
+    if (!tickSong(fanSong, fanStartMs, fanNextEv)) fanSong = SONG_NONE;
+    return;
+  }
+  if (curSong >= 0 && !tickSong(curSong, songStartMs, songNextEv))
+    curSong = SONG_NONE;  // tema 1x (loading) acabou; proximo assume
 }
 
 // ---------- Save (v0.2: posicao no mundo aberto) ----------
@@ -979,6 +1330,184 @@ static void drawMenu() {
     M5.Display.drawString("BtnB troca   BtnA confirma", 120, 130);
 }
 
+
+// ---------- Loading cinematografico (v0.3.0) ----------
+// Boot (~7,2s, pulavel com BtnA apos 2,6s): olhos no escuro, titulo
+// surgindo, velas acendendo, Vela andando sobre a barra, etapas reais
+// (mundo/almas/som/Wi-Fi executadas ao cruzar cada limiar) e dicas,
+// sincronizado com a intro SONG_LOADING. Transicoes: versao curta.
+static const char* LOADING_TIPS[] = {
+  "Dica: segurar A+B abre o mapa do mundo",
+  "Dica: ha uma parede falsa no Tumulo Secreto",
+  "Dica: o Guardiao teme chamas acesas (8+ almas)",
+  "Dica: no celular, o direcional anda em diagonais",
+  "Dica: placas contam a historia da cripta",
+};
+static uint16_t lerpCol(uint16_t a, uint16_t b, float t) {
+  if (t < 0) t = 0;
+  if (t > 1) t = 1;
+  int ar = (a >> 11) & 31, ag = (a >> 5) & 63, ab = a & 31;
+  int br = (b >> 11) & 31, bg = (b >> 5) & 63, bb = b & 31;
+  return (uint16_t)(((int)(ar + (br - ar) * t) << 11) |
+                    ((int)(ag + (bg - ag) * t) << 5) |
+                    (int)(ab + (bb - ab) * t));
+}
+static void beginLoading(bool boot, GameState dest, const char* title) {
+  loadingBoot = boot;
+  loadingDest = dest;
+  loadingTitle = title;
+  loadingStage = 0;
+  loadingStartMs = millis();
+  state = ST_LOADING;
+  stateMs = millis();
+}
+static void loadingStageExec(uint8_t stage) {
+  if (!loadingBoot) return;             // transicao: so apresentacao
+  if (stage == 1) {                     // mundo
+    resetGhosts();
+    camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
+  } else if (stage == 2) {              // almas / posicao salva
+    curZone = zoneAt(px);
+    curRegion = regionAt(px, py);
+    chapterSel = unlockedZone;
+  } else if (stage == 4) {              // Wi-Fi / controle pelo celular
+    if (wifiOn) wifiStart();
+  }
+  // etapa 3 = som: a intro ja esta tocando (SONG_LOADING)
+}
+static void finishLoading() {
+  while (loadingStage < 5) loadingStageExec(++loadingStage);
+  state = loadingDest;
+  stateMs = millis();
+}
+static void updateLoading() {
+  unsigned long dur = loadingBoot ? 7200 : 1700;
+  unsigned long elapsed = millis() - loadingStartMs;
+  float p = (float)elapsed / (float)dur;
+  uint8_t stage = p < 0.18f ? 0 : p < 0.42f ? 1 : p < 0.66f ? 2
+                : p < 0.86f ? 3 : 4;
+  while (loadingStage < stage) loadingStageExec(++loadingStage);
+  if (elapsed >= dur) { finishLoading(); return; }
+  if (inA && elapsed > (loadingBoot ? 2600UL : 700UL)) finishLoading();
+}
+static void drawCandleLit(int x, int y, bool lit) {
+  if (lit) {
+    M5.Display.fillEllipse(x, y - 8, 10, 7, RGB565(38, 28, 14));
+    M5.Display.fillEllipse(x, y - 8, 6, 4, RGB565(64, 44, 18));
+  }
+  M5.Display.fillRect(x - 3, y - 4, 7, 12, lit ? C_BONE : C_BONE_D);
+  if (lit) {
+    int flick = (millis() / 110 + x) % 2;
+    M5.Display.fillTriangle(x - 3, y - 4, x + 3, y - 4, x, y - 13 - flick,
+                            C_FLAME2);
+    M5.Display.fillCircle(x, y - 7, 1, C_BONE);
+  }
+}
+static void drawLoading() {
+  unsigned long dur = loadingBoot ? 7200 : 1700;
+  unsigned long elapsed = millis() - loadingStartMs;
+  float p = (float)elapsed / (float)dur;
+  if (p > 1) p = 1;
+  M5.Display.fillScreen(RGB565(3, 4, 4));
+  // almas vagando no escuro
+  for (int i = 0; i < 14; i++) {
+    int sx = (i * 61 + (int)(elapsed / 90) * (1 + i % 3)) % SCR_W;
+    int sy = 8 + (i * 37) % 92 + (int)(sinf(elapsed / 700.0f + i) * 3);
+    M5.Display.fillCircle(sx, sy, 1, i % 3 ? C_FLAME : C_GOLD);
+  }
+  M5.Display.fillEllipse(60, 132, 70, 6, RGB565(30, 34, 34));   // nevoa
+  M5.Display.fillEllipse(186, 130, 64, 5, RGB565(38, 42, 42));
+  M5.Display.setTextDatum(middle_center);
+  if (loadingBoot) {
+    // caveira surgindo do escuro; olhos abrem primeiro
+    float boneT = (elapsed - 700) / 1900.0f;
+    uint16_t bone = lerpCol(RGB565(10, 11, 11), C_BONE, boneT);
+    int cx = 120, cy = 36;
+    M5.Display.fillEllipse(cx, cy, 19, 18, bone);
+    M5.Display.fillRect(cx - 11, cy + 13, 22, 9, bone);
+    for (int i = 0; i < 4; i++)
+      M5.Display.drawFastVLine(cx - 7 + i * 5, cy + 15, 6, C_BONE_D);
+    float eyeT = elapsed / 1200.0f; if (eyeT > 1) eyeT = 1;
+    int eyeH = 1 + (int)(eyeT * 5);
+    for (int e = -1; e <= 1; e += 2) {
+      M5.Display.fillEllipse(cx + e * 8, cy + 2, 5, eyeH, C_BLACK);
+      if (elapsed > 350) {
+        M5.Display.fillCircle(cx + e * 8, cy + 2, 2, C_EYE);
+        M5.Display.fillCircle(cx + e * 8, cy + 2, 4, RGB565(70, 14, 14));
+        M5.Display.fillCircle(cx + e * 8, cy + 2, 2, C_EYE);
+      }
+    }
+    M5.Display.fillTriangle(cx - 3, cy + 8, cx + 3, cy + 8, cx, cy + 13,
+                            C_BLACK);
+    if (elapsed > 2600) {  // chama da Vela acende
+      int flick = (millis() / 110) % 2;
+      M5.Display.fillTriangle(cx - 5, cy - 18, cx + 5, cy - 18,
+                              cx, cy - 30 - flick, C_FLAME2);
+      M5.Display.fillCircle(cx, cy - 21, 2, C_BONE);
+    }
+    // titulo surgindo letra a letra
+    int letters = elapsed < 1400 ? 0 : (int)((elapsed - 1400) / 220) + 1;
+    if (letters > 10) letters = 10;
+    char title[11];
+    strncpy(title, "CRYPTBOUND", letters);
+    title[letters] = 0;
+    M5.Display.setTextSize(3);
+    M5.Display.setTextColor(C_BLACK);
+    M5.Display.drawString(title, 121, 71);
+    M5.Display.setTextColor(lerpCol(C_BONE_D, C_BONE, boneT));
+    M5.Display.drawString(title, 120, 70);
+    M5.Display.setTextSize(1);
+    if (elapsed > 3400) {
+      M5.Display.setTextColor(C_FLAME);
+      M5.Display.drawString("Souls of the Hollow Crypt", 120, 86);
+    }
+    drawCandleLit(26, 92, p > 0.35f);
+    drawCandleLit(214, 92, p > 0.55f);
+    drawCandleLit(48, 100, p > 0.72f);
+    drawCandleLit(192, 100, p > 0.86f);
+  } else {
+    M5.Display.setTextSize(2);
+    M5.Display.setTextColor(C_BONE);
+    M5.Display.drawString(loadingTitle, 120, 44);
+    M5.Display.setTextSize(1);
+    M5.Display.setTextColor(C_FLAME);
+    M5.Display.drawString("a cripta se abre...", 120, 64);
+    drawCandleLit(36, 92, p > 0.3f);
+    drawCandleLit(204, 92, p > 0.6f);
+  }
+  // etapa atual + porcentagem
+  static const char* STAGES[5] = {
+    "abrindo os olhos...", "carregando o mundo...",
+    "contando as almas...", "afinando a trilha...",
+    "subindo o Wi-Fi do controle..."};
+  M5.Display.setTextSize(1);
+  M5.Display.setTextDatum(middle_center);
+  M5.Display.setTextColor(C_MUTED);
+  M5.Display.drawString(loadingBoot ? STAGES[loadingStage]
+                                    : "preparando a cripta...", 120, 100);
+  // barra elegante + Vela andando sobre ela
+  M5.Display.fillRoundRect(24, 108, 192, 7, 3, RGB565(16, 18, 18));
+  M5.Display.drawRoundRect(24, 108, 192, 7, 3, RGB565(58, 60, 58));
+  int fillW = (int)(188 * p);
+  if (fillW > 0)
+    M5.Display.fillRoundRect(26, 110, fillW, 3, 2, C_FLAME2);
+  drawVela(28 + (int)(184 * p), 107, DIR_RIGHT, true, false);
+  char pct[8];
+  snprintf(pct, sizeof(pct), "%d%%", (int)(p * 100));
+  M5.Display.setTextDatum(middle_right);
+  M5.Display.setTextColor(C_GOLD);
+  M5.Display.drawString(pct, 216, 100);
+  M5.Display.setTextDatum(middle_center);
+  // dica rotativa / como pular
+  M5.Display.setTextDatum(middle_center);
+  M5.Display.setTextColor(C_BONE_D);
+  if (loadingBoot && elapsed > 2600 && (elapsed / 2400) % 2 == 1)
+    M5.Display.drawString("BtnA pula o loading", 120, 121);
+  else
+    M5.Display.drawString(
+        LOADING_TIPS[(elapsed / 2400) % 5], 120, 121);
+}
+
 static void drawChapters() {
   camX = 20; camY = 250; clampCam();
   drawWorld();
@@ -1204,7 +1733,7 @@ static void hurtPlayer(float fromX, float fromY) {
   if (millis() < hurtUntil) return;
   lives--;
   hurtUntil = millis() + 1300;
-  sfx(140, 180);
+  sfxPlay(SFX_HURT);
   burst(px, py - 8, C_BLOOD, 6);
   // empurrao para longe do perigo
   float dx = px - fromX, dy = py - fromY;
@@ -1216,7 +1745,7 @@ static void hurtPlayer(float fromX, float fromY) {
   if (lives <= 0) {
     state = ST_DEAD;
     stateMs = millis();
-    sfx(196, 320);
+    playFanfare(SONG_FAN_DEATH);
   }
 }
 
@@ -1232,7 +1761,7 @@ static void interactOrAttack() {
         dist2(px, py, nx, ny) < 16 * 16) {
       dialogKind = 0; dialogIdx = i; dialogLine = 0;
       state = ST_DIALOG;
-      sfx(587, 80);
+      sfxPlay(SFX_DIALOG, (int8_t)(i * 2));
       return;
     }
   }
@@ -1242,7 +1771,7 @@ static void interactOrAttack() {
     if (dist2(frontX, frontY, nx, ny) < 20 * 20) {
       dialogKind = 1; dialogIdx = i; dialogLine = 0;
       state = ST_DIALOG;
-      sfx(494, 70);
+      sfxPlay(SFX_SIGN);
       return;
     }
   }
@@ -1253,20 +1782,19 @@ static void interactOrAttack() {
       finished = true;
       saveProgress();
       cutIsOutro = true; cutLine = 0;
-      state = ST_CUTSCENE;
-      sfx(784, 220);
+      state = ST_CUTSCENE;  // tema do final assume (desiredSong)
     } else {
       char buf[44];
       snprintf(buf, sizeof(buf), "O altar pede %d almas (voce: %d)",
                FLAMES_FOR_THRONE, flamesTotal());
       showToast(buf);
-      sfx(220, 140);
+      sfxPlay(SFX_ALTAR_DENIED);
     }
     return;
   }
   // ataque com a chama
   swingUntil = millis() + 180;
-  sfx(720, 60);
+  sfxPlay(SFX_ATTACK);
   for (int i = 0; i < MAX_GHOST; i++) {
     if (!ghosts[i].alive) continue;
     float gx = ghosts[i].x, gy = ghosts[i].y;
@@ -1274,11 +1802,11 @@ static void interactOrAttack() {
     if (dist2(frontX, frontY - 6, gx, gy - 6) < reach * reach) {
       if (ghosts[i].guardian && flamesTotal() < FLAMES_FOR_THRONE) {
         showToast("O Guardiao nao apaga assim...");
-        sfx(180, 160);
+        sfxPlay(SFX_GUARDIAN_HIT);
         burst(gx, gy - 8, C_GHOST, 5);
       } else {
         ghosts[i].alive = false;
-        sfx(980, 100);
+        sfxPlay(SFX_GHOST_FREED);
         burst(gx, gy - 8, C_GHOST, 10);
         showToast(ghosts[i].guardian ? "O Guardiao recuou!"
                                     : "Fantasma libertado!");
@@ -1323,13 +1851,13 @@ static void updateGhosts() {
 
 static void updatePlay() {
   // mapa: START no celular ou segurar A+B
-  if (inStart) { state = ST_MAP; sfx(660, 70); return; }
+  if (inStart) { state = ST_MAP; sfxPlay(SFX_MAP); return; }
   if (heldA && heldB) {
     if (!bothHeldSince) bothHeldSince = millis();
     if (millis() - bothHeldSince > 550) {
       bothHeldSince = 0;
       state = ST_MAP;
-      sfx(660, 70);
+      sfxPlay(SFX_MAP);
       return;
     }
   } else bothHeldSince = 0;
@@ -1339,7 +1867,7 @@ static void updatePlay() {
   if (bWasHeld && !heldB) {
     if (millis() - bDownMs < 220) {
       facing = (Dir)((facing + 3) % 4);  // DOWN->RIGHT->UP->LEFT (horario)
-      sfx(500, 40);
+      sfxPlay(SFX_TURN);
     }
     bWasHeld = false;
   }
@@ -1355,6 +1883,11 @@ static void updatePlay() {
     facingVec(mx, my);
   }
   walkingNow = (mx != 0 || my != 0);
+  if (walkingNow && millis() - lastStepSfxMs > 270) {
+    lastStepSfxMs = millis();
+    stepSfxAlt = !stepSfxAlt;
+    sfxPlay(stepSfxAlt ? SFX_STEP_A : SFX_STEP_B);
+  }
   if (walkingNow) {
     float nx = px + mx * WALK_V, ny = py + my * WALK_V;
     bool moved = false;
@@ -1364,10 +1897,11 @@ static void updatePlay() {
       int tx = (int)((px + mx * 12) / TILE);
       int ty = (int)((py + my * 12) / TILE);
       char c = tileAt(tx, ty);
-      if (c == 'D' && millis() > toastUntil)
-        showToast("Trancada: ache a chave de pedra");
-      else if (c == 'E' && millis() > toastUntil)
-        showToast("Trancada: ache a chave do silencio");
+      if ((c == 'D' || c == 'E') && millis() > toastUntil) {
+        showToast(c == 'D' ? "Trancada: ache a chave de pedra"
+                           : "Trancada: ache a chave do silencio");
+        sfxPlay(SFX_DOOR_LOCKED);
+      }
     }
   }
 
@@ -1385,7 +1919,7 @@ static void updatePlay() {
     if (dist2(px, py, fx, fy) < 13 * 13) {
       flamesMask |= (1u << i);
       burst(fx, fy - 6, C_FLAME, 9);
-      sfx(880, 110);
+      playFanfare(SONG_FAN_SOUL);
       char buf[44];
       snprintf(buf, sizeof(buf), "Alma reacendida! %d/%d",
                flamesTotal(), TOTAL_FLAMES);
@@ -1399,13 +1933,19 @@ static void updatePlay() {
     float kx = KEY_TILE[k][0] * TILE + 8, ky = KEY_TILE[k][1] * TILE + 10;
     if (dist2(px, py, kx, ky) < 14 * 14) {
       keysMask |= (1u << k);
-      sfx(1046, 170);
+      playFanfare(SONG_FAN_KEY);
       burst(kx, ky - 6, C_GOLD, 11);
       showToast(k == 0 ? "Chave de pedra! A porta a leste abre"
                        : "Chave do silencio! O trono espera");
       saveProgress();
     }
   }
+
+  // porta que abre com a chave: rangido ao atravessar
+  char nowTile = tileAt((int)(px / TILE), (int)(py / TILE));
+  if ((nowTile == 'D' || nowTile == 'E') && prevTileChar != nowTile)
+    sfxPlay(SFX_DOOR_OPEN);
+  prevTileChar = nowTile;
 
   updateGhosts();
 
@@ -1416,6 +1956,7 @@ static void updatePlay() {
     if (!(visitedMask & (1u << r))) {
       visitedMask |= (1u << r);
       saveProgress();
+      if (r == 0 || r == 1) playFanfare(SONG_FAN_SECRET);  // segredo!
     }
     showToast(REGIONS[r].name);
   }
@@ -1429,7 +1970,7 @@ static void updatePlay() {
       cutLine = 0; cutIsOutro = false;
       state = ST_CUTSCENE;
       stateMs = millis();
-      sfx(392, 120);
+      playFanfare(SONG_FAN_CHAPTER);
     }
   }
 }
@@ -1450,9 +1991,7 @@ void setup() {
   camY = py - SCR_H / 2;
   clampCam();
   chapterSel = unlockedZone;
-  if (wifiOn) wifiStart();
-  state = ST_MENU;
-  stateMs = millis();
+  beginLoading(true, ST_MENU, "CRYPTBOUND");
 }
 
 void loop() {
@@ -1462,11 +2001,16 @@ void loop() {
   musicTick();
 
   switch (state) {
+    case ST_LOADING:
+      updateLoading();
+      if (state == ST_LOADING) drawLoading();
+      break;
+
     case ST_MENU:
-      if (inB || inDown) { menuSel = (menuSel + 1) % 5; sfx(440, 40); }
-      if (inUp) { menuSel = (menuSel + 4) % 5; sfx(440, 40); }
+      if (inB || inDown) { menuSel = (menuSel + 1) % 5; sfxPlay(SFX_MENU_MOVE); }
+      if (inUp) { menuSel = (menuSel + 4) % 5; sfxPlay(SFX_MENU_MOVE); }
       if (inA) {
-        sfx(660, 60);
+        sfxPlay(SFX_MENU_OK);
         if (menuSel == 0) {  // continuar de onde parou (posicao salva)
           lives = 3;
           resetGhosts();
@@ -1474,18 +2018,22 @@ void loop() {
           curRegion = regionAt(px, py);
           camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
           showToast(curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
-          state = ST_PLAY;
+          beginLoading(false, ST_PLAY, "Continuando");
         } else if (menuSel == 1) {  // novo jogo zera o save
           flamesMask = 0; keysMask = 0; visitedMask = 0;
           unlockedZone = 0; finished = false;
           startZone(0, true);
+          beginLoading(false, ST_CUTSCENE, ZONE_TITLE[0]);
         } else if (menuSel == 2) {
           chapterSel = unlockedZone;
           state = ST_CHAPTERS;
         } else if (menuSel == 3) {
           soundOn = !soundOn;
           saveProgress();
-          if (!soundOn) M5.Speaker.stop();
+          if (!soundOn) {
+            M5.Speaker.stop();
+            fanSong = SONG_NONE; curSfx = -1;
+          } else curSong = SONG_NONE;  // tema recomeca do inicio
         } else {
           wifiOn = !wifiOn;
           saveProgress();
@@ -1496,18 +2044,18 @@ void loop() {
       break;
 
     case ST_CHAPTERS:
-      if (inB || inDown) { chapterSel = (chapterSel + 1) % N_ZONES; sfx(440, 40); }
-      if (inUp) { chapterSel = (chapterSel + N_ZONES - 1) % N_ZONES; sfx(440, 40); }
+      if (inB || inDown) { chapterSel = (chapterSel + 1) % N_ZONES; sfxPlay(SFX_MENU_MOVE); }
+      if (inUp) { chapterSel = (chapterSel + N_ZONES - 1) % N_ZONES; sfxPlay(SFX_MENU_MOVE); }
       if (inA) {
-        if (chapterSel <= unlockedZone) { sfx(660, 60); startZone(chapterSel, true); }
-        else sfx(160, 120);
+        if (chapterSel <= unlockedZone) { sfxPlay(SFX_MENU_OK); startZone(chapterSel, true); beginLoading(false, ST_CUTSCENE, ZONE_TITLE[chapterSel]); }
+        else sfxPlay(SFX_LOCKED);
       }
       drawChapters();
       break;
 
     case ST_CUTSCENE:
       if (inA) {
-        sfx(440, 40);
+        sfxPlay(SFX_DIALOG, (int8_t)cutLine);
         if (++cutLine >= 5) {
           state = cutIsOutro ? ST_MENU : ST_PLAY;
           stateMs = millis();
@@ -1518,7 +2066,7 @@ void loop() {
 
     case ST_DIALOG:
       if (inA) {
-        sfx(440, 40);
+        sfxPlay(SFX_DIALOG, (int8_t)(dialogLine * 2));
         if (++dialogLine >= 4) state = ST_PLAY;
       }
       drawPlay();
@@ -1533,7 +2081,7 @@ void loop() {
       break;
 
     case ST_MAP:
-      if (inA || inStart) { sfx(660, 60); state = ST_PLAY; }
+      if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; }
       drawMap();
       break;
 
