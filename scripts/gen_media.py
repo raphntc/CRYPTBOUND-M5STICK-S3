@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderiza as imagens do README do CRYPTBOUND (v0.2.1, top-down dark).
+"""Renderiza as imagens do README do CRYPTBOUND (v0.3.0, top-down dark + loading).
 
 Le o MAPA e os objetos direto do firmware (cryptbound.ino) e
 espelha paleta/tiles/bonecos do desenho por codigo em 240x135,
@@ -373,6 +373,106 @@ def at(tx, ty):
 def cam_for(tx, ty):
     return (tx * TILE + 8 - W // 2, ty * TILE + 8 - H // 2)
 
+
+# ---- loading cinematografico + menu (espelham o firmware v0.3.0) ----
+TIPS = ["Dica: segurar A+B abre o mapa do mundo",
+        "Dica: ha uma parede falsa no Tumulo Secreto",
+        "Dica: o Guardiao teme chamas acesas (8+ almas)",
+        "Dica: no celular, o direcional anda em diagonais",
+        "Dica: placas contam a historia da cripta"]
+STAGES = ["abrindo os olhos...", "carregando o mundo...",
+          "contando as almas...", "afinando a trilha...",
+          "subindo o Wi-Fi do controle..."]
+
+def _lerp(a, b, t):
+    t = max(0.0, min(1.0, t))
+    return tuple(int(a[i] + (b[i] - a[i]) * t) for i in range(3))
+
+def _candle(d, x, y, lit):
+    if lit:
+        d.ellipse([x - 10, y - 15, x + 10, y - 1], fill=(38, 28, 14))
+        d.ellipse([x - 6, y - 12, x + 6, y - 4], fill=(64, 44, 18))
+    d.rectangle([x - 3, y - 4, x + 3, y + 7], fill=BONE if lit else BONE_D)
+    if lit:
+        d.polygon([(x - 3, y - 4), (x + 3, y - 4), (x, y - 13)], fill=FLAME2)
+        d.point((x, y - 7), fill=BONE)
+
+def loading_frame(elapsed):
+    """Frame do loading de boot (7200ms), igual ao drawLoading()."""
+    dur = 7200
+    p = min(1.0, elapsed / dur)
+    img = Image.new("RGB", (W, H), (3, 4, 4)); d = ImageDraw.Draw(img)
+    for i in range(14):
+        sx = (i * 61 + int(elapsed / 90) * (1 + i % 3)) % W
+        sy = 8 + (i * 37) % 92 + int(math.sin(elapsed / 700 + i) * 3)
+        d.ellipse([sx - 1, sy - 1, sx + 1, sy + 1],
+                  fill=FLAME if i % 3 else GOLD)
+    d.ellipse([-10, 126, 130, 138], fill=(30, 34, 34))
+    d.ellipse([122, 125, 250, 135], fill=(38, 42, 42))
+    bone = _lerp((10, 11, 11), BONE, (elapsed - 700) / 1900)
+    cx, cy = 120, 36
+    d.ellipse([cx - 19, cy - 18, cx + 19, cy + 18], fill=bone)
+    d.rectangle([cx - 11, cy + 13, cx + 11, cy + 21], fill=bone)
+    for i in range(4):
+        d.line([(cx - 7 + i * 5, cy + 15), (cx - 7 + i * 5, cy + 20)],
+               fill=BONE_D)
+    eye_h = 1 + int(min(1.0, elapsed / 1200) * 5)
+    for e in (-1, 1):
+        ex = cx + e * 8
+        d.ellipse([ex - 5, cy + 2 - eye_h, ex + 5, cy + 2 + eye_h],
+                  fill=BLACK)
+        if elapsed > 350:
+            d.ellipse([ex - 4, cy - 2, ex + 4, cy + 6], fill=(70, 14, 14))
+            d.ellipse([ex - 2, cy, ex + 2, cy + 4], fill=EYE)
+    d.polygon([(cx - 3, cy + 8), (cx + 3, cy + 8), (cx, cy + 13)], fill=BLACK)
+    if elapsed > 2600:
+        d.polygon([(cx - 5, cy - 18), (cx + 5, cy - 18), (cx, cy - 30)],
+                  fill=FLAME2)
+        d.ellipse([cx - 2, cy - 23, cx + 2, cy - 19], fill=BONE)
+    letters = 0 if elapsed < 1400 else min(10, int((elapsed - 1400) / 220) + 1)
+    text(d, "CRYPTBOUND"[:letters], 121, 71, BLACK, size=20)
+    text(d, "CRYPTBOUND"[:letters], 120, 70,
+         _lerp(BONE_D, BONE, (elapsed - 700) / 1900), size=20)
+    if elapsed > 3400:
+        text(d, "Souls of the Hollow Crypt", 120, 86, FLAME)
+    _candle(d, 26, 92, p > 0.35); _candle(d, 214, 92, p > 0.55)
+    _candle(d, 48, 100, p > 0.72); _candle(d, 192, 100, p > 0.86)
+    stage = 0 if p < 0.18 else 1 if p < 0.42 else 2 if p < 0.66 \
+        else 3 if p < 0.86 else 4
+    text(d, STAGES[stage], 120, 100, MUTED)
+    d.rounded_rectangle([24, 108, 216, 115], 3, fill=(16, 18, 18),
+                        outline=(58, 60, 58))
+    if p > 0:
+        d.rounded_rectangle([26, 110, 26 + int(188 * p), 113], 2, fill=FLAME2)
+    vela(d, 28 + int(184 * p), 107, "right", walking=True,
+         bob=int(elapsed / 130) % 2)
+    text(d, f"{int(p * 100)}%", 216, 100, GOLD, anchor="rm")
+    if elapsed > 2600 and (elapsed // 2400) % 2 == 1:
+        text(d, "BtnA pula o loading", 120, 121, BONE_D)
+    else:
+        text(d, TIPS[(elapsed // 2400) % 5], 120, 121, BONE_D)
+    return img
+
+def menu_frame(sel=0, elapsed=0):
+    """Menu principal (espelha drawMenu), selecao parametrizavel."""
+    img = Image.new("RGB", (W, H), BLACK); d = ImageDraw.Draw(img)
+    draw_world(d, 20 + int(elapsed / 90) % 120, 250)
+    vela(d, 52, 96, "right"); ghost(d, 204, 72)
+    flame_soul(d, 168, 104); flame_soul(d, 88, 66)
+    text(d, "CRYPTBOUND", 121, 25, BLACK, size=22)
+    text(d, "CRYPTBOUND", 120, 24, size=22)
+    text(d, "Souls of the Hollow Crypt", 120, 42, FLAME)
+    d.rounded_rectangle([62, 52, 178, 128], 7, fill=PANEL,
+                        outline=(58, 60, 58))
+    for i, it in enumerate(["Continuar", "Novo jogo", "Capitulos", "Som: ON",
+                            "WiFi controle: ON"]):
+        y = 62 + i * 14
+        if i == sel:
+            d.rounded_rectangle([68, y - 7, 172, y + 7], 4, fill=(62, 17, 21))
+        text(d, it, 120, y, BONE if i == sel else MUTED)
+    text(d, "Celular: rede CRYPTBOUND-CTRL", 120, 130)
+    return img
+
 # ---- screenshots das regioes ----
 REGIOES = [
     ("regiao-cemiterio.png", (6, 24), "right", "Cemiterio", 1, 0, (False, False)),
@@ -413,23 +513,14 @@ frames[0].save(ASSETS / "gameplay.gif", save_all=True,
                append_images=frames[1:], duration=110, loop=0)
 print("assets/gameplay.gif")
 
-# ---- menu / capitulos / cutscenes / final ----
-img = Image.new("RGB", (W, H), BLACK); d = ImageDraw.Draw(img)
-draw_world(d, 60, 250)
-vela(d, 52, 96, "right"); ghost(d, 204, 72)
-flame_soul(d, 168, 104); flame_soul(d, 88, 66)
-text(d, "CRYPTBOUND", 121, 25, BLACK, size=22)
-text(d, "CRYPTBOUND", 120, 24, size=22)
-text(d, "Souls of the Hollow Crypt", 120, 42, FLAME)
-d.rounded_rectangle([62, 52, 178, 128], 7, fill=PANEL, outline=(58, 60, 58))
-for i, it in enumerate(["Continuar", "Novo jogo", "Capitulos", "Som: ON",
-                        "WiFi controle: ON"]):
-    y = 62 + i * 14
-    if i == 0:
-        d.rounded_rectangle([68, y - 7, 172, y + 7], 4, fill=(62, 17, 21))
-    text(d, it, 120, y, BONE if i == 0 else MUTED)
-text(d, "Celular: rede CRYPTBOUND-CTRL", 120, 130)
-save(img, "menu.png")
+# ---- menu / loading / capitulos / cutscenes / final ----
+save(menu_frame(0, 3600), "menu.png")
+save(loading_frame(5600), "loading.png")
+_frames = [loading_frame(t).resize((W * S, H * S), Image.NEAREST)
+           for t in range(0, 7201, 300)]
+_frames[0].save(ASSETS / "loading.gif", save_all=True,
+                append_images=_frames[1:], duration=300, loop=0)
+print("assets/loading.gif")
 
 img = Image.new("RGB", (W, H), BLACK); d = ImageDraw.Draw(img)
 draw_world(d, 20, 250)
