@@ -11,8 +11,12 @@
 //              scripts/gen_video.py (modo "video").
 //    render media <pasta>   telas, cartas das fichas e o mundo inteiro
 //    render video <pasta>   quadros do loading -> menu a 24 fps
+//    render trailer <pasta> cenas do trailer jogadas pelo loop() de
+//                           verdade (entradas simuladas), 24 fps, com
+//                           o registro de cada som que o jogo tocou
 // ============================================================
 #define CB_RENDER 1
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <string>
@@ -28,6 +32,18 @@ long g_drawCalls = 0;
 std::map<std::string, double> g_nvs;
 FakeM5 M5;
 FakeWiFi WiFi;
+
+// trailer: cada som que o firmware manda tocar vira uma linha
+// "cena ms tipo id tom" (m = tema, f = fanfarra, s = efeito)
+static FILE* g_events = nullptr;
+static std::string g_shotName;
+static unsigned long g_shotT0 = 0;
+static void trailerSound(char kind, int id, int pitch) {
+  if (!g_events || g_shotName.empty()) return;
+  std::fprintf(g_events, "%s %lu %c %d %d\n", g_shotName.c_str(),
+               g_fakeMs - g_shotT0, kind, id, pitch);
+}
+#define CB_SOUND_HOOK(kind, id, pitch) trailerSound(kind, id, pitch)
 
 #include "../../cryptbound/cryptbound.ino"
 
@@ -451,14 +467,283 @@ static void renderVideo() {
   }
 }
 
+// ============================================================
+//  Trailer: cenas curtas jogadas pelo proprio loop() do firmware.
+//  As entradas entram pelos botoes virtuais do controle do celular
+//  (vUp/vA/...), o tempo anda pelo delay() do proprio loop (16 ms por
+//  volta) e um quadro sai a cada 1/24 s. Os cartazes, a trilha e a
+//  montagem ficam no scripts/gen_trailer.py.
+// ============================================================
+struct Pad { bool u = false, d = false, l = false, r = false, a = false, b = false; };
+static FILE* g_manifest = nullptr;
+static int g_frame = 0;
+static double g_nextFrame = 0;
+static const double TRAILER_FPS = 24.0;
+static bool g_trailerFail = false;   // roteiro quebrou (CI acusa)
+
+static void shotBegin(const char* name) {
+  g_fakeMs += 20000;          // cenas separadas no tempo do jogo
+  g_shotName = name;
+  g_shotT0 = g_fakeMs;
+  g_frame = 0;
+  g_nextFrame = (double)g_fakeMs;
+  curSong = SONG_NONE; fanSong = SONG_NONE; curSfx = -1;
+  vUp = vDown = vLeft = vRight = vA = vB = vStart = false;
+  prevHeldA = prevHeldB = heldA = heldB = false;
+  aCharging = false; bWasHeld = false; dimmed = false;
+  gfxp = &canvas;
+}
+static void shotEnd() {
+  std::fprintf(g_manifest, "%s %d\n", g_shotName.c_str(), g_frame);
+  std::fflush(g_events);
+  g_shotName.clear();
+}
+static void tick(const Pad& p) {
+  vUp = p.u; vDown = p.d; vLeft = p.l; vRight = p.r; vA = p.a; vB = p.b;
+  vLastMs = g_fakeMs;          // "celular" sempre ligado
+  loop();
+  while ((double)g_fakeMs >= g_nextFrame) {
+    char name[64];
+    std::snprintf(name, sizeof(name), "%s_%04d", g_shotName.c_str(), g_frame++);
+    shot(name);
+    g_nextFrame += 1000.0 / TRAILER_FPS;
+  }
+}
+static double shotT() { return (g_fakeMs - g_shotT0) / 1000.0; }
+// roda a cena por 'secs' segundos perguntando ao controle o que apertar
+template <class F> static void runFor(double secs, F ctl) {
+  unsigned long end = g_shotT0 + (unsigned long)(secs * 1000);
+  while (g_fakeMs < end) tick(ctl(shotT()));
+}
+// direcional para chegar num ponto (pixels); folga de 2 px
+static Pad toward(float x, float y, float dead = 2) {
+  Pad p;
+  if (x > px + dead) p.r = true; else if (x < px - dead) p.l = true;
+  if (y > py + dead) p.d = true; else if (y < py - dead) p.u = true;
+  return p;
+}
+static float tcx(float tx) { return tx * TILE + 8; }
+static float tcy(float ty) { return ty * TILE + 12; }
+static bool pulse(double t, double at, double len = 0.1) { return t >= at && t < at + len; }
+
+// caminho por pontos (tiles); depois do ultimo, fica parado
+struct Way { float tx, ty; };
+template <size_t N> static Pad followPath(const Way (&w)[N], size_t& k) {
+  while (k < N && fabsf(px - tcx(w[k].tx)) <= 2 && fabsf(py - tcy(w[k].ty)) <= 2) k++;
+  if (k >= N) return Pad();
+  return toward(tcx(w[k].tx), tcy(w[k].ty));
+}
+
+static void ghostAt(int i, float tx, float ty) {
+  Ghost& g = ghosts[i];
+  g.alive = true; g.hp = 1;
+  g.x = g.hx = tcx(tx); g.y = g.hy = ty * TILE + 8;
+  g.invulnUntil = 0; g.nextTurnMs = 0;
+}
+
+// --- as cenas ---
+static void trailerPrologue() {
+  shotBegin("prologo");
+  resetProgress();
+  startZone(0, true);
+  cutPrologue = true;
+  startCutscene(&SC_PROLOGUE, false);
+  runFor(5.6, [](double t) {
+    Pad p; p.a = pulse(t, 2.7); return p;
+  });
+  shotEnd();
+}
+static void trailerCemetery() {
+  shotBegin("cemiterio");
+  play(2, 21, DIR_RIGHT, 0, 1);
+  static const Way w[] = {{6, 21}, {7, 19}, {7, 16}};
+  size_t k = 0;
+  runFor(3.2, [&](double) { return followPath(w, k); });
+  shotEnd();
+}
+static void trailerWalk(const char* name, float tx, float ty, Dir d, int souls,
+                        uint8_t keys, float gx, float gy, double secs) {
+  shotBegin(name);
+  play(tx, ty, d, souls, keys);
+  runFor(secs, [&](double) { return toward(tcx(gx), tcy(gy)); });
+  shotEnd();
+}
+static void trailerKey() {
+  shotBegin("chave");
+  play(40, 7, DIR_UP, 8, 1);
+  runFor(2.6, [](double) { return toward(tcx(40), tcy(3)); });
+  shotEnd();
+}
+static void trailerSoul() {
+  shotBegin("alma");
+  play(28, 14, DIR_LEFT, 5, 1);
+  runFor(2.4, [](double) { return toward(tcx(24), tcy(14)); });
+  shotEnd();
+}
+static void setupGhostFight() {
+  play(16, 24, DIR_RIGHT, 6, 1);
+  maxLives = 5; lives = 5;
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  ghostAt(0, 17.3f, 23.9f);   // perto: cai no primeiro golpe
+  ghostAt(1, 13.0f, 23.2f);   // os outros chegam durante a carga
+  ghostAt(2, 19.3f, 23.0f);
+  ghostAt(3, 17.0f, 26.9f);
+}
+static void trailerGhosts() {
+  shotBegin("fantasmas");
+  setupGhostFight();
+  runFor(2.5, [](double t) {
+    Pad p;
+    p.a = pulse(t, 0.2) || (t >= 0.42 && t < 1.14);   // golpe, depois carrega
+    return p;
+  });
+  shotEnd();
+}
+// Guardiao: foge da investida, golpeia quando ele fica tonto
+static void trailerGuardian() {
+  shotBegin("guardiao");
+  play(56, 22, DIR_RIGHT, 10, 3);
+  maxLives = 5; lives = 5; hasBoot = true;
+  cpCandleTx = 61; cpCandleTy = 19; cpX = 60 * TILE; cpY = 19 * TILE;
+  for (int i = 0; i < GUARDIAN; i++) ghosts[i].alive = false;  // so o trono
+  ghosts[GUARDIAN].modeUntil = g_fakeMs + 900;
+  unsigned long deadAt = 0;
+  double lastA = 0;
+  const double LIMIT = 16.0;
+  unsigned long end = g_shotT0 + (unsigned long)(LIMIT * 1000);
+  // a Vela fica dentro do salao do trono
+  auto keepIn = [](float x, float y) {
+    x = std::min(std::max(x, 56.0f * TILE + 8), 62.0f * TILE + 8);
+    y = std::min(std::max(y, 17.0f * TILE + 12), 26.0f * TILE + 12);
+    return toward(x, y, 1.0f);
+  };
+  while (g_fakeMs < end) {
+    Ghost& g = ghosts[GUARDIAN];
+    double t = shotT();
+    Pad p;
+    if (state == ST_DIALOG) {
+      // fala do Guardiao: deixa ler a primeira linha
+    } else if (g.alive) {
+      float dx = px - g.x, dy = py - g.y;
+      float d = sqrtf(dx * dx + dy * dy) + 0.01f;
+      if (g.mode == GM_WINDUP || g.mode == GM_DASH) {
+        // sai de lado da linha da investida
+        float l = sqrtf(g.dvx * g.dvx + g.dvy * g.dvy) + 0.01f;
+        float sx = -g.dvy / l, sy = g.dvx / l;
+        if (sx * dx + sy * dy < 0) { sx = -sx; sy = -sy; }
+        p = keepIn(px + sx * 30, py + sy * 30);
+      } else if (g.mode == GM_STUN) {
+        if (d > 26) p = toward(g.x, g.y + 4, 3);
+        else if (t - lastA > 0.3) { p.a = true; lastA = t; }
+      } else if (d < 48) {
+        p = keepIn(px + dx / d * 30, py + dy / d * 30);
+      } else if (d > 70) {
+        p = toward(g.x, g.y, 4);
+      }
+    }
+    tick(p);
+    if (!g.alive && !deadAt) deadAt = g_fakeMs;
+    if (deadAt && g_fakeMs - deadAt > 2000) break;
+  }
+  if (ghosts[GUARDIAN].alive) g_trailerFail = true;
+  std::fprintf(stderr, "guardiao: %s em %.1fs, vidas %d\n",
+               ghosts[GUARDIAN].alive ? "VIVO" : "vencido", shotT(), lives);
+  shotEnd();
+}
+static void trailerPage() {
+  shotBegin("memoria");
+  play(15, 34, DIR_LEFT, 4, 0);
+  runFor(2.6, [](double) { return toward(tcx(12), tcy(34)); });
+  shotEnd();
+}
+static void trailerCat() {
+  shotBegin("gato");
+  play(34, 3.4f, DIR_UP, 6, 1);
+  runFor(3.2, [](double t) {
+    Pad p;
+    for (int i = 0; i < 10; i++) if (pulse(t, 0.2 + i * 0.26)) p.a = true;
+    return p;
+  });
+  shotEnd();
+}
+static void trailerDuck() {
+  shotBegin("pato");
+  play(27, 32, DIR_RIGHT, 7, 1);
+  runFor(2.4, [](double t) {
+    Pad p;
+    if (t < 0.4) p = toward(tcx(29.4f), tcy(32));
+    p.a = pulse(t, 0.7);
+    return p;
+  });
+  shotEnd();
+}
+static void trailerParty() {
+  shotBegin("festa");
+  setupGhostFight();
+  partyMode = true;
+  runFor(2.1, [](double t) { Pad p; p.a = t >= 0.2 && t < 0.92; return p; });
+  partyMode = false;
+  shotEnd();
+}
+static void trailerDance() {
+  shotBegin("danca");
+  play(33, 20, DIR_DOWN, 6, 1);
+  lastInputMs = g_fakeMs - DANCE_AFTER_MS + 200;
+  runFor(2.2, [](double) { return Pad(); });
+  shotEnd();
+}
+static void trailerEnding() {
+  shotBegin("final");
+  resetProgress();
+  curZone = 2;
+  finished = true; finishedTrue = true;
+  startCutscene(&SC_OUTRO_TRUE, true);
+  runFor(5.0, [](double t) { Pad p; p.a = pulse(t, 2.5); return p; });
+  shotEnd();
+}
+static void trailerMenu() {
+  shotBegin("menu");
+  resetProgress();
+  state = ST_MENU; stateMs = g_fakeMs; menuSel = 0;
+  runFor(3.0, [](double) { return Pad(); });
+  shotEnd();
+}
+static void renderTrailer() {
+  g_manifest = std::fopen((g_out + "/manifest.txt").c_str(), "w");
+  g_events = std::fopen((g_out + "/events.txt").c_str(), "w");
+  if (!g_manifest || !g_events) { std::perror("trailer"); std::exit(1); }
+  trailerPrologue();
+  trailerCemetery();
+  trailerWalk("biblioteca", 28, 10, DIR_UP, 6, 1, 28, 5, 1.8);
+  trailerWalk("ponte", 27, 32, DIR_RIGHT, 7, 1, 37, 32, 1.8);
+  trailerWalk("catacumbas", 3, 43, DIR_RIGHT, 7, 1, 14, 43, 1.8);
+  trailerKey();
+  trailerSoul();
+  trailerGhosts();
+  trailerGuardian();
+  trailerPage();
+  trailerCat();
+  trailerDuck();
+  trailerParty();
+  trailerDance();
+  trailerEnding();
+  trailerMenu();
+  std::fclose(g_manifest);
+  std::fclose(g_events);
+  g_events = nullptr;
+}
+
 int main(int argc, char** argv) {
-  if (argc < 3) { std::fprintf(stderr, "uso: render media|video <pasta>\n"); return 2; }
+  if (argc < 3) { std::fprintf(stderr, "uso: render media|video|trailer <pasta>\n"); return 2; }
   g_out = argv[2];
   setup();   // cria o framebuffer como no aparelho
   gfxp = &canvas;
   std::string mode = argv[1];
   if (mode == "video") {
     renderVideo();
+  } else if (mode == "trailer") {
+    renderTrailer();
+    if (g_trailerFail) { std::fprintf(stderr, "trailer: roteiro falhou\n"); return 1; }
   } else {
     renderRegions();
     renderGameplay();

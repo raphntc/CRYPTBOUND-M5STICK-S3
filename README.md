@@ -23,6 +23,37 @@
   <i>visão de cima · mundo aberto 64×48 tiles · 12 regiões · 3 capítulos · chefe com fases · 6 memórias · 7 segredos · 2 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
+## 🎬 Trailer (com som)
+
+<p align="center">
+  <a href="assets/trailer.mp4">
+    <img src="assets/trailer-poster.png" alt="Trailer do CRYPTBOUND: clique para assistir com som" width="720">
+  </a>
+</p>
+
+<p align="center"><b><a href="assets/trailer.mp4">▶ Assistir o trailer (66 s, 1280×720, com trilha e efeitos)</a></b></p>
+
+O trailer passa pelo prólogo, pelo mundo aberto (Biblioteca, ponte do Poço,
+Catacumbas, a chave do silêncio), por uma alma reacendida, pela explosão de
+chama libertando fantasmas, pela luta com o **Guardião do Silêncio**, por
+alguns segredos (memória do Sineiro, Fuligem, patinho, modo festa, a dança da
+Vela) e termina no final verdadeiro.
+
+Ele **não foi editado à mão**: cada cena é *jogada* pelo próprio firmware.
+`tools/render` compila o `cryptbound.ino` no PC com a LovyanGFX de verdade,
+aperta os botões virtuais do controle do celular e deixa o `loop()` do jogo
+correr no tempo dele. Na luta com o Guardião um piloto automático desvia da
+investida e golpeia quando ele fica tonto. Cada som que o firmware manda tocar
+(passos, golpes, fanfarras, quack, ronronar, sino…) fica registrado com o tempo
+exato e vira áudio com as mesmas notas de `scripts/gen_music.py`. Os cartazes
+entre as cenas, os temas de fundo e a mixagem vêm de
+[`scripts/gen_trailer.py`](scripts/gen_trailer.py). **Não é gravação do
+aparelho**: no M5StickS3 o som sai do buzzer/alto-falante pequeno, bem mais
+simples que esta mixagem.
+
+> Para regenerar: `python3 scripts/gen_trailer.py` (precisa de ffmpeg, numpy,
+> pillow e do M5GFX, como o `gen_media.py`).
+
 ## ▶ Assista: do loading ao menu
 
 https://github.com/user-attachments/assets/c8786667-5016-4f51-b5c7-c4bf926765a1
@@ -696,6 +727,7 @@ As imagens do README:
 ```bash
 python3 scripts/gen_media.py      # precisa do M5GFX (~/Arduino/libraries/M5GFX ou M5GFX_SRC=...)
 python3 scripts/gen_video.py      # vídeo loading → menu (precisa de ffmpeg)
+python3 scripts/gen_trailer.py    # trailer com som, cenas jogadas pelo firmware
 ```
 
 ## ⚙️ Por dentro
@@ -744,7 +776,8 @@ cryptbound/
 ├── scripts/
 │   ├── gen_media.py      gera as imagens do README com o renderizador do firmware
 │   ├── gen_music.py      compõe a trilha (tabelas do firmware + preview em áudio)
-│   └── gen_video.py      vídeo fiel do loading até o menu, com som
+│   ├── gen_video.py      vídeo fiel do loading até o menu, com som
+│   └── gen_trailer.py    trailer: cenas jogadas pelo firmware + cartazes + trilha/efeitos
 ├── tools/render/         o .ino compilado no PC com a LovyanGFX real: desenha as telas
 ├── tests/
 │   ├── test_logic.cpp    testes de lógica fora do hardware (inclui o próprio .ino)

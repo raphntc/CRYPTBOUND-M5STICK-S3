@@ -31,6 +31,9 @@ jobs:
           git clone --depth 1 https://github.com/m5stack/M5GFX.git "$RUNNER_TEMP/M5GFX"
           pip install pillow
           M5GFX_SRC="$RUNNER_TEMP/M5GFX/src" python3 scripts/gen_media.py
+      - name: Cenas do trailer jogadas pelo firmware (tools/render trailer)
+        run: |
+          M5GFX_SRC="$RUNNER_TEMP/M5GFX/src" python3 -c "import sys; sys.path.insert(0, 'scripts'); import gen_media as g; print(g.run_renderer('trailer'))"
       - uses: actions/upload-artifact@v4
         with:
           name: cryptbound-telas

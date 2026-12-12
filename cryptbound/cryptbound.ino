@@ -1166,8 +1166,14 @@ static bool tickSong(int8_t id, unsigned long startMs, uint16_t& nextEv) {
     playEvent(song, song.ev[nextEv++]);
   return stepNow < song.loopSteps;
 }
+// gancho do renderizador do trailer (tools/render anota cada som com o
+// tempo do jogo); no aparelho nao existe e o compilador some com ele
+#ifndef CB_SOUND_HOOK
+#define CB_SOUND_HOOK(kind, id, pitch) ((void)0)
+#endif
 static void startSong(int8_t id) {
   if (id == curSong) return;
+  CB_SOUND_HOOK('m', id, 0);
   curSong = id;
   songStartMs = millis();
   songNextEv = 0;
@@ -1175,12 +1181,14 @@ static void startSong(int8_t id) {
 }
 static void playFanfare(int8_t id) {
   if (!soundOn) return;
+  CB_SOUND_HOOK('f', id, 0);
   fanSong = id;
   fanStartMs = millis();
   fanNextEv = 0;
 }
 static void sfxPlay(int8_t id, int8_t pitch = 0) {
   if (!soundOn) return;
+  CB_SOUND_HOOK('s', id, pitch);
   curSfx = id;
   sfxStartMs = millis();
   sfxNextNote = 0;
@@ -1230,7 +1238,7 @@ static void musicTick() {
       atBar = (stepNow % 8) == 0;
     }
     if (immediate || atBar) {
-      if (want == SONG_NONE) { M5.Speaker.stop(); curSong = SONG_NONE; }
+      if (want == SONG_NONE) { CB_SOUND_HOOK('m', -1, 0); M5.Speaker.stop(); curSong = SONG_NONE; }
       else startSong(want);
     }
   }
