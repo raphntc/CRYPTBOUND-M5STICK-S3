@@ -11,6 +11,7 @@ neste script. Nao e gravacao do aparelho.
 
     python3 scripts/gen_trailer.py      ->  assets/trailer.mp4
                                             assets/trailer-poster.png
+                                            assets/trailer-preview.gif
 Precisa de: ffmpeg, numpy, pillow e o M5GFX (ver gen_media.py).
 """
 import math
@@ -33,6 +34,11 @@ W, H = 1280, 720
 SCALE = 5                      # 240x135 -> 1200x675
 OUT = ROOT / "assets" / "trailer.mp4"
 POSTER = ROOT / "assets" / "trailer-poster.png"
+PREVIEW = ROOT / "assets" / "trailer-preview.gif"
+# previa muda do README (toca sozinha): trechos das cenas, (inicio, fim) em s
+PREVIEW_CUTS = [("ponte", 0.05, 1.6), ("chave", 0.05, 1.9), ("alma", 0.05, 1.55),
+                ("fantasmas", 0.05, 2.15), ("guardiao", 0.1, 4.5), ("festa", 0.05, 1.8),
+                ("danca", 0.05, 1.55), ("final", 0.1, 2.3)]
 EXTRA = Path.home() / "workspace" / "your_files" / "cryptbound-trailer.mp4"
 
 GOLD = (232, 186, 92)
@@ -333,6 +339,7 @@ def main():
         raise SystemExit(f"ffmpeg falhou ({proc.returncode})")
 
     poster(poster_src or game_frame(raw, "guardiao", 0, 1))
+    preview(tl, tmp)
     try:
         EXTRA.parent.mkdir(parents=True, exist_ok=True)
         EXTRA.write_bytes(OUT.read_bytes())
@@ -342,6 +349,26 @@ def main():
     shutil.rmtree(raw, ignore_errors=True)
     print(f"{OUT}  {OUT.stat().st_size / 1024:.0f} KB  {total:.1f}s")
     print(f"{POSTER}")
+
+
+def preview(tl, tmp):
+    """GIF mudo de ~17 s so com a tela do jogo (2x), recortado do trailer."""
+    starts = {item[1]: start for start, _d, item in tl if item[0] == "shot"}
+    parts = []
+    for k, (shot, a, b) in enumerate(PREVIEW_CUTS):
+        part = tmp / f"p{k}.mp4"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{starts[shot] + a:.3f}",
+                        "-to", f"{starts[shot] + b:.3f}", "-i", str(OUT), "-an", "-vf",
+                        f"crop={240 * SCALE}:{135 * SCALE}:40:22,"
+                        "scale=480:270:flags=neighbor,fps=12", str(part)], check=True)
+        parts.append(f"file '{part}'")
+    (tmp / "list.txt").write_text("\n".join(parts) + "\n")
+    joined = tmp / "preview.mp4"
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
+                    "-i", str(tmp / "list.txt"), "-c", "copy", str(joined)], check=True)
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(joined), "-vf",
+                    "split[a][b];[a]palettegen=max_colors=64:stats_mode=full[p];"
+                    "[b][p]paletteuse=dither=none", "-loop", "0", str(PREVIEW)], check=True)
 
 
 def poster(src):

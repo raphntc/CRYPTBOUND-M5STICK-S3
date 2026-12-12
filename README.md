@@ -23,15 +23,20 @@
   <i>visão de cima · mundo aberto 64×48 tiles · 12 regiões · 3 capítulos · chefe com fases · 6 memórias · 7 segredos · 2 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
-## 🎬 Trailer (com som)
+## 🎬 Trailer
 
 <p align="center">
-  <a href="assets/trailer.mp4">
-    <img src="assets/trailer-poster.png" alt="Trailer do CRYPTBOUND: clique para assistir com som" width="720">
+  <a href="assets/trailer.mp4?raw=true">
+    <img src="assets/trailer-preview.gif" alt="Prévia do trailer do CRYPTBOUND: ponte do Poço, chave do silêncio, alma reacendida, explosão de chama, luta com o Guardião, modo festa, Vela dançando e o final verdadeiro" width="720">
   </a>
 </p>
 
-<p align="center"><b><a href="assets/trailer.mp4">▶ Assistir o trailer (66 s, 1280×720, com trilha e efeitos)</a></b></p>
+<p align="center">
+  <b><a href="assets/trailer.mp4?raw=true">🔊 Assistir o trailer completo com som (66 s, 1280×720, MP4)</a></b><br>
+  <sub>a animação acima é uma prévia muda; clique nela ou no link para o vídeo com trilha e efeitos</sub>
+</p>
+
+### Como o trailer foi feito
 
 O trailer passa pelo prólogo, pelo mundo aberto (Biblioteca, ponte do Poço,
 Catacumbas, a chave do silêncio), por uma alma reacendida, pela explosão de
