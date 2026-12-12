@@ -247,6 +247,12 @@ def build_fanfares():
     fan("FAN_DEATH", 320, 2, [(0, "D5", 4, V_ORGAN), (4, "C#5", 4, V_ORGAN),
                               (8, "Bb4", 4, V_ORGAN), (12, "A4", 4, V_ORGAN),
                               (0, "D3", 16, V_BASS)])
+    # v0.4.0: Guardiao derrotado (cadencia picarda: ré menor -> ré maior)
+    fan("FAN_BOSS", 180, 2, [(0, "D3", 8, V_BASS), (0, "D4", 4, V_ORGAN),
+                             (0, "F4", 4, V_ARP), (4, "A3", 4, V_BASS),
+                             (4, "E4", 4, V_ORGAN), (4, "G4", 4, V_ARP),
+                             (8, "D3", 8, V_BASS), (8, "F#4", 8, V_ORGAN),
+                             (8, "A4", 8, V_ARP), (8, "D6", 8, V_BELL)])
     return out
 
 # ---- SFX: sequencias (at_ms, midi_ou_freq, dur_ms, canal) ----
@@ -275,6 +281,20 @@ def build_sfx():
         "ALTAR_DENIED": seq((0, "A3", 140, 1), (140, "Eb3", 220, 1)),
         "MAP": seq((0, "F5", 60, 1), (60, "D5", 90, 1)),
         "CANDLE": seq((0, "D6", 120, 1), (90, "A6", 160, 6)),
+        # v0.4.0
+        "CHEST": seq((0, "D4", 80, 1), (70, "F4", 80, 1), (140, "A4", 80, 1),
+                     (210, "D5", 200, 6), (210, "F5", 200, 1)),
+        "HEART": seq((0, "A5", 60, 1), (60, "D6", 110, 6)),
+        "CHARGE": seq((0, "D5", 50, 1), (50, "F5", 50, 1), (100, "A5", 50, 1),
+                      (150, "D6", 120, 6)),
+        "NOVA": seq((0, "D6", 40, 1), (30, "A5", 40, 6), (60, "F5", 50, 1),
+                    (100, "D5", 60, 6), (150, "A4", 120, 1)),
+        "BOSS_WINDUP": seq((0, "D2", 160, 1), (0, "Ab2", 160, 6),
+                           (180, "D2", 200, 1), (180, "Ab2", 200, 6)),
+        "BELL": seq((0, "D4", 900, 6), (0, "A4", 900, 1),
+                    (1000, "D4", 900, 6), (1000, "F#4", 900, 1),
+                    (2000, "D4", 1200, 6), (2000, "A4", 1200, 1)),
+        "CONFIRM_WIPE": seq((0, "D4", 80, 1), (100, "D4", 80, 1)),
     }
 
 SONGS = build_songs() + build_fanfares()

@@ -5,7 +5,45 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.3.2 — 2026-12-10, controle retrô personalizado)
+## Estado atual (v0.4.0 — 2026-12-12, a grande revisão)
+
+A v0.4.0 atende ao pedido do Raphael ("melhore o jogo, faça todas as melhorias
+possíveis") e adianta de uma vez vários itens da lista abaixo:
+
+- [x] Framebuffer (M5Canvas 240×135) enviado inteiro a cada quadro: fim do
+      flicker; fallback para desenho direto se faltar memória
+- [x] Lógica em passo fixo de 60 Hz (até 3 passos por quadro): a velocidade
+      não depende do tempo de desenho
+- [x] Guardião com padrões: persegue, carrega a investida (aura vermelha +
+      SFX de aviso), avança, fica tonto ao bater na parede; 3 golpes só com
+      8+ almas; invoca fantasmas de sangue a cada golpe; nunca sai do trono;
+      barra de vida; altar só acende com ele vencido
+- [x] Ataque carregado segurando BtnA (anel de carga → explosão que liberta
+      todos os fantasmas por perto); mira automática no alvo mais perto
+- [x] Checkpoint de vela acesa (renasce perto, salvo em NVS)
+- [x] 3 baús: 2 corações extras (vida máx. 5) e bota de osso (anda mais rápido)
+- [x] Corações que caem dos fantasmas quando a Vela está ferida
+- [x] Diálogos que mudam com o progresso (chaves/almas)
+- [x] Final verdadeiro com as 14 almas + sino da torre
+- [x] Diário da Vela (BtnB no mapa): capítulo, almas, chaves, baús, vida,
+      bota, tempo de jogo, mortes, regiões e **objetivo atual**
+- [x] Mapa com névoa de guerra, baús e ponto de renascer
+- [x] Tela de título animada (almas subindo sobre o cemitério)
+- [x] Volume em 4 níveis, bateria no HUD, tela escurece após 45s parado
+- [x] Controle web: estado inteiro em bitmask com batimento (solta tudo se o
+      celular cair), descarta pacotes atrasados, direcional deslizante e
+      multitoque; protocolo antigo `/input` mantido
+- [x] Novo jogo com confirmação; tremor de tela e flash ao levar dano;
+      fantasmas não se empilham; HUD com corações cheios/vazios
+- [x] Save v3 com migração (v0.1/v0.2/v0.3) e saneamento de valores corrompidos
+- [x] Testes de lógica fora do hardware (`tests/`, stubs + sanitizers) no CI;
+      eles acharam e corrigiram: título do loading curto dos capítulos 2/3
+      vazando da tela, leitura de enum inválido do save e leitura fora do
+      array de falas da cutscene
+- [x] README, imagens (`guardiao.png`, `diario.png`, `bau.png`,
+      `final-verdadeiro.png`, mapa com névoa, fichas) e vídeo regenerados
+
+### v0.3.2 — controle retrô personalizado
 
 A v0.3.2 redesenha a página do portal cativo como um **controle retrô
 personalizado** do CRYPTBOUND, a pedido do Raphael ("controle
@@ -110,32 +148,34 @@ Zelda/Pokémon clássicos:
 
 ### Mundo e exploração
 - [ ] Região nova ao sul do Poço (catacumbas) com atalho destravável
-- [ ] Itens permanentes: bota de osso (anda mais rápido), capa de cinzas (dash)
-- [ ] Baús com recompensas (vida extra, alma bônus)
+- [x] Item permanente: bota de osso (anda mais rápido) — v0.4.0
+- [ ] Capa de cinzas (dash)
+- [x] Baús com recompensas (vida extra, bota) — v0.4.0
 - [ ] Dia/noite suave conforme as almas reacendidas
 
 ### História e personagens
-- [ ] Diálogos que mudam conforme o progresso (NPCs reagem às chaves/almas)
+- [x] Diálogos que mudam conforme o progresso (NPCs reagem às chaves/almas) — v0.4.0
 - [ ] Cutscene curta ao pegar cada chave
-- [ ] Final alternativo com as 14 almas (final verdadeiro)
-- [ ] Diário da Vela: tela com o resumo da história até aqui
+- [x] Final alternativo com as 14 almas (final verdadeiro) — v0.4.0
+- [x] Diário da Vela: resumo, estatísticas e objetivo atual — v0.4.0
 
 ### Gameplay
-- [ ] Guardião com padrões: investida, invocação de fantasmas, fases por almas
+- [x] Guardião com padrões: investida, invocação de fantasmas, fases — v0.4.0
 - [ ] Inimigo novo: morcego de cripta (voa em senoide sobre a água)
-- [ ] Checkpoint de vela acesa (respawn perto, sem perder vidas)
-- [ ] Ataque carregado segurando BtnA
+- [x] Checkpoint de vela acesa (respawn perto) — v0.4.0
+- [x] Ataque carregado segurando BtnA — v0.4.0
 
 ### Áudio e visual
 - [x] Tema por zona (exploração ganha camadas nos capítulos 2 e 3 — v0.3.0)
-- [ ] Sino da torre ao completar as 14 almas (final verdadeiro)
+- [x] Sino da torre no final verdadeiro — v0.4.0
 - [ ] Poeira ambiente e morcegos ao fundo das regiões
-- [ ] Tela de título animada (almas subindo sobre o cemitério)
+- [x] Tela de título animada (almas subindo sobre o cemitério) — v0.4.0
 
 ### Qualidade
-- [ ] Testes de lógica fora do hardware (harness com stubs, como o de sintaxe)
-- [ ] Balanceamento: velocidade dos fantasmas, distância de perseguição
-- [ ] Versão do save com migração (não apagar progresso em updates)
+- [x] Testes de lógica fora do hardware (harness com stubs) — v0.4.0
+- [ ] Balanceamento no aparelho: velocidade dos fantasmas, investida do Guardião
+- [ ] Medir fps real do framebuffer no M5StickS3 (SPI) e ajustar se preciso
+- [x] Versão do save com migração (não apagar progresso em updates) — v0.4.0
 
 ## Regras do projeto
 

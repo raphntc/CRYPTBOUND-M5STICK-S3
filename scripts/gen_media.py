@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Renderiza as imagens do README do CRYPTBOUND (v0.3.2, top-down dark + loading + ajuda + controle retro).
+"""Renderiza as imagens do README do CRYPTBOUND (v0.4.0: Guardiao com fases, baus, diario, HUD novo).
 
 Le o MAPA e os objetos direto do firmware (cryptbound.ino) e
 espelha paleta/tiles/bonecos do desenho por codigo em 240x135,
@@ -42,7 +42,21 @@ KEYS = pairs(r"KEY_TILE")
 GHOSTS = pairs(r"GHOST_HOME")
 NPCS = [(16, 22), (31, 10), (50, 18)]
 SIGNS = [(5, 19), (23, 19), (47, 19)]
-assert len(FLAMES) == 14 and len(KEYS) == 2
+_m = re.search(r"CHESTS\[N_CHESTS\][^=]*=\s*\{(.*?)\};", INO, re.S)
+CHESTS = [(int(a), int(b), r) for a, b, r in
+          re.findall(r"\{(\d+),\s*(\d+),\s*RW_(\w+)", _m.group(1))]
+_m = re.search(r"REGIONS\[N_REGIONS\][^=]*=\s*\{(.*?)\};", INO, re.S)
+REGIONS = [(n, int(a), int(b), int(c), int(e)) for n, a, b, c, e, _ in
+           re.findall(r'\{"([^"]+)",\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d+),\s*(\d)\}',
+                      _m.group(1))]
+assert len(FLAMES) == 14 and len(KEYS) == 2 and len(CHESTS) == 3
+assert len(REGIONS) == 10 and len(GHOSTS) == 9
+
+def region_at(tx, ty):
+    for i, (_, x0, y0, x1, y1) in enumerate(REGIONS):
+        if x0 <= tx <= x1 and y0 <= ty <= y1:
+            return i
+    return -1
 
 def font(size):
     for p in ("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf",
@@ -269,10 +283,14 @@ def vela(d, x, y, direction="down", walking=False, bob=0):
         d.ellipse([x - 7, y - 16 - bob, x + 7, y - 6 - bob], fill=(36, 43, 41))
     skull(d, x, y - 12 - bob, direction)
 
-def ghost(d, x, y, guardian=False):
+def ghost(d, x, y, guardian=False, fx=0):
+    """fx: 0 normal, 1 investida carregando, 2 atordoado, 3 invocado."""
     y -= 6
-    body = (49, 53, 58) if guardian else GHOST
+    body = (49, 53, 58) if guardian else ((122, 92, 96) if fx == 3 else GHOST)
     r = 11 if guardian else 8
+    if fx == 1:
+        d.ellipse([x - r - 5, y + 2 - r - 6, x + r + 5, y + 2 + r + 6], fill=(70, 12, 14))
+        d.ellipse([x - r - 7, y + 2 - r - 8, x + r + 7, y + 2 + r + 8], outline=EYE)
     d.ellipse([x - r + 2, y + r + 2, x + r - 2, y + r + 6], fill=(6, 7, 8))
     d.ellipse([x - r, y - r - 1, x + r, y + r + 1], fill=body)
     d.rectangle([x - r, y, x + r, y + r - 2], fill=body)
@@ -289,6 +307,11 @@ def ghost(d, x, y, guardian=False):
         for cx in (x - 5, x, x + 5):
             d.polygon([(cx - 3, y - r - 1), (cx + 3, y - r - 1),
                        (cx, y - r - 9)], fill=GOLD)
+    if fx == 2:
+        for i in range(3):
+            a = i * 2.094
+            sx, sy = x + int(math.cos(a) * 10), y - r - 4 + int(math.sin(a) * 3)
+            d.ellipse([sx - 1, sy - 1, sx + 1, sy + 1], fill=GOLD)
 
 def npc(d, x, y, idx):
     robe = [(62, 44, 32), (34, 48, 56), (50, 36, 30)][idx]
@@ -322,19 +345,75 @@ def sign_post(d, x, y):
     d.line([(x - 5, y - 12), (x + 5, y - 12)], fill=BONE)
     d.line([(x - 5, y - 9), (x + 2, y - 9)], fill=BONE_D)
 
-def hud(d, title, souls, keys=1):
-    d.rounded_rectangle([2, 2, 163, 15], 4, fill=PANEL)
-    for i in range(3):
-        d.ellipse([6 + i * 12, 5, 14 + i * 12, 13], fill=BLOOD)
-    text(d, f"almas {souls}/14", 48, 9, FLAME, anchor="lm")
-    if keys:
-        text(d, "chaves 2" if keys == 2 else "chave 1", 108, 9, GOLD, anchor="lm")
+def chest(d, x, y, opened=False):
+    """Bau de madeira podre com ferragens (espelha drawChest)."""
+    d.ellipse([x - 8, y - 1, x + 8, y + 3], fill=(6, 7, 8))
+    d.rectangle([x - 7, y - 8, x + 6, y], fill=(72, 50, 32), outline=(36, 25, 18))
+    d.line([(x - 7, y - 4), (x + 6, y - 4)], fill=(44, 30, 20))
+    if opened:
+        d.rectangle([x - 7, y - 13, x + 6, y - 10], fill=(56, 40, 26))
+        d.rectangle([x - 5, y - 7, x + 4, y - 6], fill=(18, 13, 10))
+    else:
+        d.rounded_rectangle([x - 7, y - 12, x + 6, y - 8], 2, fill=(86, 60, 38))
+        d.line([(x - 4, y - 12), (x - 4, y)], fill=GOLD)
+        d.line([(x + 3, y - 12), (x + 3, y)], fill=GOLD)
+        d.rectangle([x - 1, y - 7, x + 1, y - 5], fill=GOLD)
+
+def heart(d, x, y, full=True):
+    c = BLOOD if full else (40, 22, 24)
+    d.ellipse([x - 4, y - 3, x, y + 1], fill=c)
+    d.ellipse([x, y - 3, x + 4, y + 1], fill=c)
+    d.polygon([(x - 4, y), (x + 4, y), (x, y + 4)], fill=c)
+    if full:
+        d.point((x - 2, y - 2), fill=(220, 120, 110))
+
+def battery(d, x, y, pct=77):
+    d.rounded_rectangle([x - 2, y - 2, x + 17, y + 8], 3, fill=PANEL)
+    d.rectangle([x, y, x + 13, y + 6], outline=BONE_D)
+    d.rectangle([x + 14, y + 2, x + 15, y + 4], fill=BONE_D)
+    w = pct * 12 // 100
+    d.rectangle([x + 1, y + 1, x + w, y + 5], fill=FLAME if pct > 50 else GOLD)
+
+def hud(d, title, souls, keys=1, lives=3, max_lives=3, boot=False):
+    """HUD v0.4.0: coracoes cheios/vazios, almas, chaves, bota, bateria."""
+    keys_w = 8 * keys
+    hud_w = 8 + max_lives * 10 + 78 + (keys_w and 16) + (10 if boot else 0)
+    d.rounded_rectangle([2, 2, 2 + hud_w, 15], 4, fill=PANEL)
+    for i in range(max_lives):
+        heart(d, 10 + i * 10, 8, i < lives)
+    hx = 8 + max_lives * 10 + 2
+    text(d, f"almas {souls}/14", hx, 9, FLAME, anchor="lm")
+    hx += 76
+    for k in range(keys):
+        col = BONE_D if k == 0 else GOLD
+        d.ellipse([hx, 5, hx + 4, 9], outline=col)
+        d.line([(hx + 4, 7), (hx + 8, 7)], fill=col)
+        d.line([(hx + 7, 7), (hx + 7, 10)], fill=col)
+        hx += 8
+    if boot:
+        d.rectangle([hx + 1, 4, hx + 3, 9], fill=BONE)
+        d.rectangle([hx + 1, 9, hx + 6, 10], fill=BONE)
+    battery(d, W - 20, 4)
     if title:
-        d.rounded_rectangle([40, 18, 200, 31], 4, fill=PANEL)
+        tw = min(232, len(title) * 6 + 12)
+        d.rounded_rectangle([120 - tw // 2, 18, 120 + tw // 2, 31], 4,
+                            fill=PANEL, outline=(48, 40, 26))
         text(d, title, 120, 25, GOLD)
 
+def boss_bar(d, hp, can_hurt=True):
+    d.rounded_rectangle([50, H - 14, 190, H - 3], 3, fill=PANEL)
+    text(d, "GUARDIAO", 54, H - 8, GOLD, anchor="lm")
+    for i in range(3):
+        bx = 108 + i * 26
+        d.rectangle([bx, H - 12, bx + 23, H - 6], outline=BONE_D)
+        if i < hp:
+            d.rectangle([bx + 1, H - 11, bx + 22, H - 7],
+                        fill=BLOOD if can_hurt else MUTED)
+
 def scene(camx, camy, player, direction="down", souls=5, keys=1, title="",
-          walking=False, bob=0, keys_open=(True, True), collected=()):
+          walking=False, bob=0, keys_open=(True, True), collected=(),
+          opened=(), lives=3, max_lives=3, boot=False, ghost_fx=None,
+          extra_ghosts=(), boss_hp=None, ghosts_alive=None):
     """Cena top-down fiel: mundo + objetos + entidades por Y."""
     img = Image.new("RGB", (W, H), BLACK)
     d = ImageDraw.Draw(img)
@@ -349,22 +428,31 @@ def scene(camx, camy, player, direction="down", souls=5, keys=1, title="",
         if k < keys:
             continue
         key_item(d, tx * TILE + 8 - camx, ty * TILE + 10 - camy)
+    for i, (tx, ty, _) in enumerate(CHESTS):
+        chest(d, tx * TILE + 8 - camx, ty * TILE + 13 - camy, i in opened)
     for tx, ty in SIGNS:
         sign_post(d, tx * TILE + 8 - camx, ty * TILE + 14 - camy)
+    ghost_fx = ghost_fx or {}
     ents = [(player[1], "vela", player)]
     ents += [(ty * TILE + 14, "npc", i) for i, (tx, ty) in enumerate(NPCS)]
-    ents += [(ty * TILE + 8, "ghost", i) for i, (tx, ty) in enumerate(GHOSTS)]
+    ents += [(ty * TILE + 8, "ghost", i) for i, (tx, ty) in enumerate(GHOSTS)
+             if ghosts_alive is None or i in ghosts_alive]
+    ents += [(y, "extra", (x, y)) for (x, y) in extra_ghosts]
     for _, kind, ref in sorted(ents, key=lambda e: e[0]):
         if kind == "vela":
             vela(d, ref[0] - camx, ref[1] - camy, direction, walking, bob)
         elif kind == "npc":
             tx, ty = NPCS[ref]
             npc(d, tx * TILE + 8 - camx, ty * TILE + 14 - camy, ref)
+        elif kind == "extra":  # fantasma de sangue invocado
+            ghost(d, ref[0] - camx, ref[1] - camy, fx=3)
         else:
             tx, ty = GHOSTS[ref]
             ghost(d, tx * TILE + 8 - camx, ty * TILE + 8 - camy,
-                  guardian=(ref == len(GHOSTS) - 1))
-    hud(d, title, souls, keys)
+                  guardian=(ref == len(GHOSTS) - 1), fx=ghost_fx.get(ref, 0))
+    if boss_hp is not None:
+        boss_bar(d, boss_hp, souls >= 8)
+    hud(d, title, souls, keys, lives, max_lives, boot)
     return img
 
 def at(tx, ty):
@@ -374,12 +462,10 @@ def cam_for(tx, ty):
     return (tx * TILE + 8 - W // 2, ty * TILE + 8 - H // 2)
 
 
-# ---- loading cinematografico + menu + ajuda (espelham o firmware v0.3.1) ----
-TIPS = ["Dica: segurar A+B abre o mapa do mundo",
-        "Dica: ha uma parede falsa no Tumulo Secreto",
-        "Dica: o Guardiao teme chamas acesas (8+ almas)",
-        "Dica: no celular, o direcional anda em diagonais",
-        "Dica: placas contam a historia da cripta"]
+# ---- loading cinematografico + menu + ajuda (espelham o firmware v0.4.0) ----
+TIPS = re.findall(r'"(Dica: [^"]+)"',
+                  re.search(r"LOADING_TIPS\[\] = \{(.*?)\};", INO, re.S).group(1))
+assert len(TIPS) == 10
 STAGES = ["abrindo os olhos...", "carregando o mundo...",
           "contando as almas...", "afinando a trilha...",
           "subindo o Wi-Fi do controle..."]
@@ -450,13 +536,20 @@ def loading_frame(elapsed):
     if elapsed > 2600 and (elapsed // 2400) % 2 == 1:
         text(d, "BtnA pula o loading", 120, 121, BONE_D)
     else:
-        text(d, TIPS[(elapsed // 2400) % 5], 120, 121, BONE_D)
+        text(d, TIPS[(elapsed // 2400) % len(TIPS)], 120, 121, BONE_D)
     return img
 
 def menu_frame(sel=0, elapsed=0):
     """Menu principal (espelha drawMenu), selecao parametrizavel."""
     img = Image.new("RGB", (W, H), BLACK); d = ImageDraw.Draw(img)
     draw_world(d, 20 + int(elapsed / 90) % 120, 250)
+    for i in range(10):  # almas subindo (drawRisingSouls)
+        t = elapsed + i * 1370
+        life = t % 5200
+        y = H + 6 - life * (H + 20) // 5200
+        x = (i * 47 + 13) % W + int(math.sin(t / 600 + i) * 6)
+        r = 1 if life > 4000 else 2
+        d.ellipse([x - r, y - r, x + r, y + r], fill=GOLD if i % 3 == 0 else FLAME)
     vela(d, 52, 96, "right"); ghost(d, 204, 72)
     flame_soul(d, 168, 104); flame_soul(d, 88, 66)
     text(d, "CRYPTBOUND", 121, 25, BLACK, size=22)
@@ -464,8 +557,9 @@ def menu_frame(sel=0, elapsed=0):
     text(d, "Souls of the Hollow Crypt", 120, 40, FLAME)
     d.rounded_rectangle([58, 48, 182, 126], 7, fill=PANEL,
                         outline=(58, 60, 58))
-    for i, it in enumerate(["Continuar", "Novo jogo", "Capitulos",
-                            "Como jogar", "Som: ON", "WiFi controle: ON"]):
+    battery(d, W - 20, 4)
+    for i, it in enumerate(["Continuar  5/14", "Novo jogo", "Capitulos",
+                            "Como jogar", "Volume: medio", "WiFi controle: ON"]):
         y = 56 + i * 12
         if i == sel:
             d.rounded_rectangle([64, y - 6, 176, y + 6], 4, fill=(62, 17, 21))
@@ -488,10 +582,10 @@ def help_frame(elapsed=3600):
              ("3. O portal abre sozinho;", BONE),
              ("se nao abrir: 192.168.4.1", BONE),
              ("Direcional anda (8 direcoes)", MUTED),
-             ("A interage/ataca   B anda", MUTED),
-             ("START abre o mapa", MUTED),
+             ("A age (segure: carrega)  B anda", MUTED),
+             ("START abre o mapa e o diario", MUTED),
              ("SEM CELULAR: B gira/anda", FLAME),
-             ("A interage/ataca   A+B mapa", FLAME),
+             ("A age/ataca (mira sozinho) A+B mapa", FLAME),
              ("BtnA volta ao menu", BONE_D)]
     for i, (t, c) in enumerate(lines):
         text(d, t, 120, 30 + i * 8 + (2 if i > 0 else 0), c)
@@ -519,9 +613,18 @@ for name, (tx, ty), direction, title, souls, keys, ko in REGIOES:
 cx, cy = cam_for(33, 20)
 save(scene(cx, cy, at(33, 20), "right", 6, 1, "Praca das Velas",
            walking=True, bob=1, keys_open=(True, False)), "gameplay.png")
-cx, cy = cam_for(57, 20)
-save(scene(cx, cy, at(56, 20), "right", 10, 2, "Trono do Guardiao",
-           keys_open=(True, True)), "guardiao.png")
+# luta com o Guardiao: carregando a investida (aura), 1 fantasma de
+# sangue invocado, barra de vida 2/3 e o checkpoint da vela do trono
+cx, cy = cam_for(57, 21)
+save(scene(cx, cy, at(55, 22), "right", 10, 2, "O Guardiao chama os mortos!",
+           keys_open=(True, True), lives=3, max_lives=4, boot=True,
+           ghost_fx={8: 1}, extra_ghosts=[(58 * TILE + 8 - 26, 21 * TILE + 8)],
+           boss_hp=2, opened=(0, 1)), "guardiao.png")
+# bau sendo aberto no Bosque Secreto (coracao extra)
+cx, cy = cam_for(18, 8)
+save(scene(cx, cy, at(20, 9) , "up", 4, 1, "Coracao extra! Vida maxima +1",
+           lives=4, max_lives=4, opened=(0,), keys_open=(False, False)),
+     "bau.png")
 
 # ---- GIF: Vela explorando a praca (leste, depois norte) ----
 frames = []
@@ -583,6 +686,8 @@ cutscene("cutscene-cap2.png", "Capitulo 2 - Alem da Porta de Pedra",
 cutscene("cutscene-cap3.png", "Capitulo 3 - O Guardiao",
          "GUARDIAO: Quem ousa acender", (47, 20), guardian=True)
 cutscene("final.png", "Final", "VELA: Boa noite, Guardiao.", (47, 20), outro=True)
+cutscene("final-verdadeiro.png", "Final verdadeiro",
+         "O sino da torre volta a tocar", (47, 20), outro=True)
 
 # ---- minimapa do jogo + mapa do mundo inteiro ----
 def minimap_col(c):
@@ -590,21 +695,58 @@ def minimap_col(c):
             "=": (72, 54, 38), "A": TREE, "D": BLOOD, "E": BLOOD,
             "@": GOLD}.get(c, FLOOR)
 
+# mapa do jogo (drawMap v0.4.0): nevoa nas regioes nunca visitadas,
+# chamas/baus so onde ja explorou, ponto de renascer e a Vela
+VISITED = {"Cemiterio", "Tumulo Secreto", "Salao das Velas",
+           "Praca das Velas", "Biblioteca Morta", "Poco das Almas"}
+COLLECTED = {0, 1, 3, 5, 7}
+def visited(tx, ty):
+    r = region_at(tx, ty)
+    return r < 0 or REGIONS[r][0] in VISITED
 img = Image.new("RGB", (W, H), (7, 8, 9)); d = ImageDraw.Draw(img)
 text(d, "Mapa do Mundo - Cripta", 120, 8)
 for ty in range(40):
     for tx in range(64):
-        d.rectangle([24 + tx * 3, 14 + ty * 3, 26 + tx * 3, 16 + ty * 3],
-                    fill=minimap_col(tile_at(tx, ty)))
+        c = tile_at(tx, ty)
+        col = minimap_col(c)
+        if c != "#" and not visited(tx, ty):
+            col = (16, 17, 19) if (tx + ty) & 1 else (13, 14, 16)
+        if c == "D":
+            col = GOLD
+        d.rectangle([24 + tx * 3, 14 + ty * 3, 26 + tx * 3, 16 + ty * 3], fill=col)
 for i, (tx, ty) in enumerate(FLAMES):
-    if i >= 5:
+    if i not in COLLECTED and visited(tx, ty):
         d.ellipse([24 + tx * 3, 14 + ty * 3, 26 + tx * 3, 16 + ty * 3], fill=FLAME)
-for tx, ty in KEYS:
-    d.ellipse([23 + tx * 3, 13 + ty * 3, 27 + tx * 3, 17 + ty * 3], fill=GOLD)
+for tx, ty, _ in CHESTS:
+    if visited(tx, ty):
+        d.rectangle([24 + tx * 3, 14 + ty * 3, 26 + tx * 3, 16 + ty * 3],
+                    fill=(150, 100, 50))
+for k, (tx, ty) in enumerate(KEYS):
+    if k == 1:
+        d.ellipse([23 + tx * 3, 13 + ty * 3, 27 + tx * 3, 17 + ty * 3], fill=GOLD)
+d.ellipse([24 + 13 * 3 - 1, 14 + 17 * 3 - 1, 24 + 13 * 3 + 3, 14 + 17 * 3 + 3],
+          outline=FLAME2)
 d.ellipse([24 + 33 * 3 - 1, 14 + 20 * 3 - 1, 24 + 33 * 3 + 3, 14 + 20 * 3 + 3],
           fill=EYE)
-text(d, "Praca das Velas - almas 5/14 - BtnA volta", 120, 130, GOLD)
+text(d, "Praca das Velas 5/14  A volta  B diario", 120, 130, GOLD)
 save(img, "mapa.png")
+
+# Diario da Vela (drawDiary): resumo, estatisticas e objetivo atual
+img = Image.new("RGB", (W, H), (10, 9, 8)); d = ImageDraw.Draw(img)
+d.rounded_rectangle([6, 4, 233, 130], 6, fill=(30, 26, 21), outline=(92, 74, 46))
+d.line([(14, 22), (225, 22)], fill=(72, 58, 38))
+text(d, "~ Diario da Vela ~", 120, 13, GOLD)
+text(d, "Capitulo 2 - Alem da Porta de Pedra", 14, 30, BONE, anchor="lm")
+text(d, "Almas 5/14   Chaves 1/2   Baus 1/3", 14, 42, FLAME, anchor="lm")
+text(d, "Vida max 4   Bota de osso: nao", 14, 53, BONE_D, anchor="lm")
+text(d, "Tempo 0:23:41   Mortes 2", 14, 64, BONE_D, anchor="lm")
+text(d, "Regioes exploradas 6/10", 14, 75, BONE_D, anchor="lm")
+d.line([(14, 84), (225, 84)], fill=(72, 58, 38))
+text(d, "Objetivo:", 14, 93, FLAME2, anchor="lm")
+text(d, "Ache a chave do silencio no", 14, 104, BONE, anchor="lm")
+text(d, "Santuario (nordeste da praca).", 14, 114, BONE, anchor="lm")
+text(d, "A volta ao jogo   B mapa", 120, 125, MUTED)
+save(img, "diario.png")
 
 # mundo inteiro em tiles de verdade (64x40 -> 512x320, ampliado 2x)
 img = Image.new("RGB", (64 * 8, 40 * 8), BLACK); d = ImageDraw.Draw(img)
@@ -620,7 +762,8 @@ save(img, "mundo-completo.png", scale=2)
 
 # ---- fichas: personagens (Vela nas 4 direcoes) e itens ----
 def sheet(title, cards, name):
-    img = Image.new("RGB", (480, 300), (7, 8, 9)); d = ImageDraw.Draw(img)
+    rows = (len(cards) + 2) // 3
+    img = Image.new("RGB", (480, 48 + rows * 126), (7, 8, 9)); d = ImageDraw.Draw(img)
     text(d, title, 240, 24, size=17)
     for i, (label, sub, fn) in enumerate(cards):
         cx, cy = 16 + (i % 3) * 156, 48 + (i // 3) * 126
@@ -633,6 +776,9 @@ def sheet(title, cards, name):
         text(d, sub, cx + 72, cy + 112, MUTED, size=8)
     save(img, name, scale=2)
 
+def sheet_rows(n):
+    return 48 + ((n + 2) // 3) * 126 + 6
+
 sheet("Personagens da cripta (visao de cima)", [
     ("VELA", "frente / costas / perfil",
      lambda td: (vela(td, 14, 40, "down"), vela(td, 28, 40, "up"),
@@ -642,6 +788,9 @@ sheet("Personagens da cripta (visao de cima)", [
     ("VELA ANCIA", "no Salao das Velas", lambda td: npc(td, 28, 40, 0)),
     ("BIBLIOTECARIO", "na Biblioteca Morta", lambda td: npc(td, 28, 40, 1)),
     ("FERREIRO", "de Ossos, na Antecamara", lambda td: npc(td, 28, 40, 2)),
+    ("INVESTIDA", "o aviso: saia da frente!", lambda td: ghost(td, 28, 36, True, 1)),
+    ("ATORDOADO", "a hora de golpear", lambda td: ghost(td, 28, 36, True, 2)),
+    ("FANTASMA DE SANGUE", "invocado pelo Guardiao", lambda td: ghost(td, 28, 34, fx=3)),
 ], "personagens.png")
 
 def item_tile(kind):
@@ -658,6 +807,13 @@ def item_tile(kind):
             draw_tile(td, 60, 20, 20, 20)
         elif kind == "espinhos":
             draw_tile(td, 8, 19, 20, 20)
+        elif kind == "bau":
+            chest(td, 28, 38)
+        elif kind == "coracao":
+            heart(td, 22, 30); heart(td, 34, 30, False)
+        elif kind == "vela":
+            draw_tile(td, 13, 16, 20, 20)
+            td.ellipse([18, 15, 38, 35], outline=(120, 82, 30))
     return fn
 
 sheet("Itens e segredos", [
@@ -667,6 +823,9 @@ sheet("Itens e segredos", [
     ("PORTA TRANCADA", "pede a chave certa", item_tile("porta")),
     ("ALTAR DO TRONO", "leve 8+ almas", item_tile("altar")),
     ("ESPINHOS", "nao pise!", item_tile("espinhos")),
+    ("BAU", "3 escondidos: vida e bota", item_tile("bau")),
+    ("CORACAO", "fantasmas deixam cair", item_tile("coracao")),
+    ("VELA ACESA", "ponto de renascer", item_tile("vela")),
 ], "itens.png")
 
 # ---- controle pelo celular (mockup fiel ao gamepad web retro v0.3.2) ----

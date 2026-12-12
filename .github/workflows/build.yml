@@ -8,6 +8,18 @@ on:
   workflow_dispatch:
 
 jobs:
+  tests:
+    # logica do jogo fora do hardware: compila o proprio .ino com stubs
+    # (tests/stubs) sob AddressSanitizer/UBSan e roda tests/test_logic.cpp
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testes de logica (mapa, save, Guardiao, controle web, textos)
+        run: |
+          g++ -std=c++17 -Wall -Wextra -O1 -g -fsanitize=address,undefined \
+            -I tests/stubs tests/test_logic.cpp -o test_logic
+          ./test_logic
+
   compile:
     runs-on: ubuntu-latest
     env:

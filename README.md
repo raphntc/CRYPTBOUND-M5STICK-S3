@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.3.2-5c1218?style=for-the-badge" alt="Versão v0.3.2">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.4.0-5c1218?style=for-the-badge" alt="Versão v0.4.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <i>visão de cima · mundo aberto 64×40 tiles · 10 regiões · 3 capítulos · trilha sonora · controle pelo celular · arte 100% por código</i>
+  <i>visão de cima · mundo aberto 64×40 tiles · 10 regiões · 3 capítulos · chefe com fases · 2 finais · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
 ## ▶ Assista: do loading ao menu
@@ -37,6 +37,50 @@ da trilha: olhos vermelhos abrindo no escuro, a caveira surgindo, o título
 de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
 com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
 Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
+
+## ✨ Novidades da v0.4.0 — a grande revisão
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/guardiao.png" alt="Luta com o Guardião: aura vermelha da investida, fantasma de sangue invocado e barra de vida" width="100%"><br>
+      <sub><b>O Guardião luta de verdade</b> — investida com aviso, invocação e 3 golpes</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/diario.png" alt="Diário da Vela com almas, chaves, baús, tempo, mortes e objetivo atual" width="100%"><br>
+      <sub><b>Diário da Vela</b> — progresso, estatísticas e o próximo objetivo</sub>
+    </td>
+  </tr>
+</table>
+
+- 🖥️ **Sem flicker**: tudo é desenhado num framebuffer e enviado de uma vez; a lógica
+  roda em passo fixo de 60 Hz (a velocidade não muda se um quadro pesar)
+- 👑 **Guardião com fases**: persegue, **brilha em vermelho e avança** como um touro
+  (saia da frente!), bate na parede e fica **tonto** — a hora de golpear. Leva 3 golpes
+  (só com 8+ almas) e **invoca fantasmas de sangue** a cada golpe. O altar só acende
+  depois de vencê-lo
+- 🔥 **Ataque carregado**: segure **BtnA**, a chama junta em volta da Vela; solte com o
+  anel cheio e ela **explode** libertando todos os fantasmas por perto
+- 🎯 **Mira automática**: BtnA vira a Vela sozinha para o NPC, placa, baú ou fantasma
+  mais perto — jogar só com 2 botões ficou bem mais gostoso
+- 🕯️ **Checkpoints**: chegar perto de uma vela acesa marca o ponto onde você renasce
+- 🎁 **3 baús escondidos**: dois **corações extras** (vida máxima até 5) e a
+  **bota de osso** (anda mais rápido); fantasmas às vezes **deixam cair corações**
+- 💬 **NPCs que reagem**: Anciã, Bibliotecário e Ferreiro mudam a fala conforme
+  chaves e almas
+- 🌅 **Final verdadeiro** com as 14 almas: o sino da torre volta a tocar
+- 🗺️ **Mapa com névoa de guerra** (regiões não visitadas ficam no escuro), baús e ponto
+  de renascer; **BtnB no mapa abre o Diário da Vela** (tempo de jogo, mortes, objetivo)
+- 🔊 **Volume em 4 níveis**, 🔋 **bateria no HUD**, 🌙 **tela escurece** após 45s parado
+  (economiza bateria; o primeiro toque só acorda)
+- 📱 **Controle web mais robusto**: o celular manda o estado inteiro com "batimento" — se a
+  rede cair, o jogo **solta tudo sozinho** (nunca mais a Vela andando sem parar); o
+  direcional agora é **deslizante** (arraste o dedo para trocar de direção) e multitoque
+- 🛟 **Novo jogo pede confirmação** (não apaga o save sem querer); save v3 **migra** o
+  progresso das versões antigas
+- 🧪 **Testes fora do hardware** (`tests/`): mapa, alcançabilidade de tudo com as chaves,
+  save/migração, trilha, combate, Guardião, baús, checkpoints, controle web, 60 mil
+  quadros de simulação e textos que vazariam da tela — rodam no CI com AddressSanitizer
 
 > 🕯️ As imagens deste README são renderizadas a partir do mesmo mapa e do mesmo desenho
 > que o firmware faz na tela (`scripts/gen_media.py` lê o mundo direto do `cryptbound.ino`).
@@ -56,8 +100,9 @@ O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle retrô per
 3. No celular, abra o Wi-Fi e conecte na rede **CRYPTBOUND-CTRL** — **não tem senha**
 4. A página do controle **abre sozinha** (portal cativo). Se não abrir, abra o
    navegador e acesse **http://192.168.4.1**
-5. **Jogue pelo celular**: direcional para explorar, **A** interage/ataca,
-   **B** anda na direção que a Vela olha e **START/MAPA** abre o mapa do mundo
+5. **Jogue pelo celular**: direcional para explorar (arraste o dedo para trocar de
+   direção), **A** interage/ataca (segure para carregar), **B** anda na direção que a
+   Vela olha e **START/MAPA** abre o mapa do mundo
 
 <table>
   <tr>
@@ -77,6 +122,8 @@ O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle retrô per
 > - O Android pode avisar que a rede está "sem internet" e perguntar se quer
 >   continuar conectado: toque em **manter/conectar mesmo assim**.
 > - **Nenhum dado é coletado**: a página só envia os botões apertados.
+> - Saiu da rede ou bloqueou a tela? O jogo **solta todos os botões** sozinho em menos
+>   de 1 segundo — a Vela nunca fica andando presa.
 > - **Funciona sem celular**: os botões físicos BtnA/BtnB fazem tudo
 >   (veja [Controles](#-controles--só-2-botões) mais abaixo).
 
@@ -86,8 +133,9 @@ A caveirinha **Vela** acorda num cemitério onde o **Guardião do Silêncio** ap
 
 Não há fase nem caminho único: o mundo é aberto e você explora na ordem que quiser.
 Reacenda as **14 chamas das almas** escondidas pelas regiões, encontre as **duas chaves** —
-a de pedra e a do silêncio —, converse com os mortos que ainda restam, leia as placas
-e leve pelo menos **8 almas** ao altar do trono, a leste.
+a de pedra e a do silêncio —, converse com os mortos que ainda restam, leia as placas,
+vença o **Guardião** e leve pelo menos **8 almas** ao altar do trono, a leste.
+Com **todas as 14**, o final é outro: o **final verdadeiro**.
 
 > *“VELA: As almas da cripta apagaram. Todas elas. Vou reacender cada chama. Uma por uma.”*
 
@@ -112,6 +160,16 @@ e leve pelo menos **8 almas** ao altar do trono, a leste.
       <sub><b>Final — “Boa noite, Guardião.”</b></sub>
     </td>
   </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/final-verdadeiro.png" alt="Final verdadeiro — o sino da torre volta a tocar" width="100%"><br>
+      <sub><b>Final verdadeiro</b> — 14 almas, o sino da torre</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/bau.png" alt="Baú aberto no Bosque Secreto: coração extra" width="100%"><br>
+      <sub><b>Baú no Bosque Secreto</b> — coração extra</sub>
+    </td>
+  </tr>
 </table>
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
@@ -132,15 +190,18 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 - **Segredos**: um bosque escondido ao norte do Salão e uma **parede falsa** no Túmulo
 - **Portas trancadas** no caminho: a de pedra e a do silêncio pedem a chave certa
 - **Fantasma vagueando** por cada região — eles perseguem devagar quando você chega perto
-- **Mapa do mundo** (segurar A+B) com chamas restantes nas regiões já exploradas
-- **Save automático** em NVS: posição exata, direção, almas, chaves, regiões visitadas,
-  capítulo liberado, som e Wi-Fi (save da v0.1 migra mantendo almas e chaves)
+  (e não se empilham mais uns sobre os outros)
+- **Mapa do mundo** (segurar A+B) com **névoa de guerra**: chamas restantes e baús só
+  aparecem nas regiões já exploradas; BtnB abre o **Diário da Vela**
+- **Save automático** em NVS: posição exata, direção, almas, chaves, baús, itens, vida
+  máxima, checkpoint, regiões visitadas, capítulo, finais, tempo de jogo, mortes, volume
+  e Wi-Fi (saves das versões antigas migram mantendo o progresso)
 
 <table>
   <tr>
     <td align="center" width="50%">
-      <img src="assets/mapa.png" alt="Mapa do mundo dentro do jogo" width="100%"><br>
-      <sub><b>Mapa no jogo</b> — o mundo inteiro, chamas, chaves e a Vela piscando</sub>
+      <img src="assets/mapa.png" alt="Mapa do mundo dentro do jogo, com névoa nas regiões não visitadas" width="100%"><br>
+      <sub><b>Mapa no jogo</b> — névoa de guerra, chamas, baús, ponto de renascer e a Vela piscando</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/capitulos.png" alt="Tela de seleção de capítulos" width="100%"><br>
@@ -204,8 +265,8 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
       <sub><b>Explorando</b> — câmera seguindo a Vela</sub>
     </td>
     <td align="center" width="33%">
-      <img src="assets/guardiao.png" alt="Vela diante do Guardião e do altar" width="100%"><br>
-      <sub><b>O altar</b> 🕯️ leve 8+ almas</sub>
+      <img src="assets/guardiao.png" alt="Vela lutando com o Guardião diante do altar" width="100%"><br>
+      <sub><b>A luta</b> 👑 vença o Guardião e leve 8+ almas ao altar</sub>
     </td>
   </tr>
 </table>
@@ -221,24 +282,30 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 | Personagem | Quem é |
 |---|---|
 | 🕯️ **Vela** | A caveirinha protagonista, animada nas 4 direções, com a chaminha acesa sobre a cabeça |
-| 👑 **Guardião do Silêncio** | O fantasma coroado que apagou as almas e guarda o altar do trono |
+| 👑 **Guardião do Silêncio** | O fantasma coroado que apagou as almas e guarda o altar do trono. Brilha em vermelho antes de avançar, fica tonto ao bater na parede e leva 3 golpes (só com 8+ almas) |
 | 👵 **Vela Anciã** | Espera no Salão das Velas; sabe onde dorme a chave de pedra |
 | 📚 **Bibliotecário** | Guarda a Biblioteca Morta e conhece o segredo do Santuário |
 | 🔨 **Ferreiro de Ossos** | Espera na Antecâmara e sabe do que o Guardião tem medo |
-| 👻 **Fantasmas famintos** | Vagueiam pelas regiões e perseguem devagar — ataque com a chama (BtnA) para libertá-los |
+| 👻 **Fantasmas famintos** | Vagueiam pelas regiões e perseguem devagar — ataque com a chama (BtnA) para libertá-los; às vezes deixam um coração |
+| 🩸 **Fantasmas de sangue** | Invocados pelo Guardião a cada golpe que ele sofre; mais rápidos e insistentes |
 
 ## 🔑 Itens e segredos
 
 <p align="center">
-  <img src="assets/itens.png" alt="Ficha de itens: chama da alma, chaves, porta trancada, altar e espinhos" width="820">
+  <img src="assets/itens.png" alt="Ficha de itens: chama da alma, chaves, porta trancada, altar, espinhos, baú, coração e vela acesa" width="820">
 </p>
 
 - **14 chamas das almas** escondidas pelo mundo — atrás de árvores, numa ilha do Poço,
   depois da parede falsa...
 - **Chave de pedra** no Túmulo Secreto (noroeste), **chave do silêncio** no Santuário (nordeste)
 - **Placas** pelo caminho contam a história e apontam direções — chegue perto e aperte BtnA
-- **Altar do trono**: leve **8+ almas** e interaja para acender o final
-- **Espinhos** e fantasmas custam vidas — você tem 3, e renasce na entrada do capítulo
+- **Altar do trono**: vença o Guardião, leve **8+ almas** e interaja para acender o final
+  (com as **14**, o final verdadeiro)
+- **3 baús**: dois **corações extras** (vida máxima 3 → 5) e a **bota de osso** (anda mais rápido)
+- **Corações** que os fantasmas às vezes deixam cair quando você está ferida
+- **Velas acesas** pelo caminho marcam o **ponto de renascer** (halo âmbar pulsando)
+- **Espinhos** e fantasmas custam vidas — você renasce na última vela acesa
+  (ou na entrada do capítulo, se ainda não acendeu nenhuma)
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
@@ -252,10 +319,11 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 |---|---|
 | 🔄 Virar 90° | **Toque no BtnB** (gira no sentido horário; a setinha mostra a direção) |
 | 🚶 Andar | **Segurar BtnB** — a Vela anda na direção que olha |
-| 💬 Interagir | **BtnA** perto de NPC, placa ou altar |
-| 🔥 Atacar | **BtnA** com um fantasma na frente (golpe de chama) |
-| 🗺️ Abrir o mapa | **Segurar BtnA + BtnB** |
-| ↕️ Trocar opção no menu | **BtnB** · confirmar com **BtnA** |
+| 💬 Interagir | **BtnA** perto de NPC, placa, baú ou altar (a Vela **mira sozinha** no alvo mais perto) |
+| 🔥 Atacar | **BtnA** com um fantasma perto (golpe de chama) |
+| 💥 Ataque carregado | **Segure BtnA** até o anel encher e **solte**: explosão de chama em volta |
+| 🗺️ Abrir o mapa | **Segurar BtnA + BtnB** · no mapa, **BtnB** abre o **Diário da Vela** |
+| ↕️ Trocar opção no menu | **BtnB** · confirmar com **BtnA** (Novo jogo pede um 2º BtnA para apagar o save) |
 | ❓ Ver como jogar | Menu → **Como jogar** (passo a passo do celular e dos botões na tela) |
 
 ## 📱 Controle pelo celular — detalhes
@@ -266,12 +334,17 @@ e também na telinha do aparelho (menu → **Como jogar**). Resumo dos botões d
 
 | No celular | O que faz |
 |---|---|
-| 🕹️ **Direcional** | Explora em 8 direções, com diagonais |
-| 🅰️ **A** | Interage (NPC/placa/altar) ou ataca com a chama |
+| 🕹️ **Direcional** | Explora em 8 direções, com diagonais — arraste o dedo para trocar de direção sem soltar |
+| 🅰️ **A** | Interage (NPC/placa/baú/altar) ou ataca com a chama; segure para carregar |
 | 🅱️ **B** | Anda na direção que a Vela olha |
-| 🗺️ **START** | Abre o mapa do mundo |
+| 🗺️ **START** | Abre o mapa do mundo (e volta ao jogo) |
 | 📳 **SELECT** | Liga/desliga a vibração do toque |
-| 💀 **Tela do controle** | Mostra o status e o último botão apertado |
+| 💀 **Tela do controle** | Mostra o status (conectado / sem conexão) e o último botão apertado |
+
+Por baixo, a página manda o **estado inteiro** do controle num único número e repete a
+cada 180 ms enquanto algo estiver apertado; sem notícia do celular por 800 ms, o jogo
+solta tudo. Pacotes atrasados são descartados. O menu mostra **Celular conectado!**
+quando o controle está falando com o jogo.
 
 Dá pra ligar/desligar no menu (**WiFi controle: ON/OFF**) — ao ligar, a tela de ajuda
 abre automaticamente com a rede e os passos. Com o Wi-Fi ligado, o rodapé do menu
@@ -291,13 +364,15 @@ composto em `scripts/gen_music.py` (fonte única das notas):
 | 👑 **Tensão do Guardião** | perto do trono/Guardião: pedal em ré, coração e trítono distante |
 | 📖 **Cutscene** | caixa de música sombria nos diálogos de capítulo |
 | 🌅 **Final** | amanhecer em ré maior ao acender o altar |
-| ✨ **Fanfarras** | alma reacendida, chave, segredo descoberto, capítulo novo, morte |
+| ✨ **Fanfarras** | alma reacendida, chave, segredo descoberto, capítulo novo, morte e **Guardião vencido** (ré menor → ré maior) |
 
 E SFX em sequências no mesmo padrão: passos alternados, virar, ataque de chama,
 fantasma libertado, dano, diálogo (tom muda por personagem/linha), placa, porta
-trancada rangendo, porta abrindo com a chave, altar negado, mapa e menu.
+trancada rangendo, porta abrindo com a chave, altar negado, mapa e menu — e, na v0.4.0,
+baú, coração, chama carregada, explosão, aviso da investida do Guardião, vela acesa
+(checkpoint) e o **sino da torre** do final verdadeiro.
 As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
-Dá pra desligar no menu (**Som: OFF**).
+**Volume** no menu em 4 níveis: mudo, baixo, médio e alto.
 
 ## 📚 Capítulos
 
@@ -327,6 +402,23 @@ arduino-cli upload -p <PORTA> --fqbn "esp32:esp32:esp32s3:PSRAM=opi,FlashSize=8M
 No Arduino IDE: abra `cryptbound/cryptbound.ino`, selecione a placa M5StickS3 e grave normalmente.
 O CI do GitHub compila o jogo a cada push para pegar quebras sem precisar do aparelho.
 
+### 🧪 Testes fora do hardware
+
+```bash
+g++ -std=c++17 -Wall -Wextra -fsanitize=address,undefined \
+  -I tests/stubs tests/test_logic.cpp -o test_logic && ./test_logic
+```
+
+Compila o próprio `cryptbound.ino` com stubs das bibliotecas (`tests/stubs/`) e verifica:
+mapa e bordas, todo item/NPC/baú em tile andável, **alcançabilidade** de cada chama, baú,
+região e do altar seguindo a ordem das chaves, save v3 e migração de saves antigos
+(e saves corrompidos), ordem das tabelas da trilha, combate e mira automática, ataque
+carregado, as fases do Guardião (sem nunca sair do trono), baús, checkpoints, corações,
+o protocolo do controle web (batimento, pacotes atrasados) e ~60 mil quadros do `loop()`
+com entradas aleatórias — além de medir **todo texto desenhado** para pegar frases que
+vazariam da tela de 240×135. Roda no CI com AddressSanitizer/UBSan.
+CI verde não é teste no aparelho: brilho, som e desempenho reais só no M5StickS3.
+
 ## 🗂️ Estrutura do projeto
 
 ```
@@ -338,9 +430,12 @@ cryptbound/
 │   ├── gen_media.py      renderiza as imagens lendo o mapa do firmware
 │   ├── gen_music.py      compõe a trilha (tabelas do firmware + preview em áudio)
 │   └── gen_video.py      vídeo fiel do loading até o menu, com som
+├── tests/
+│   ├── test_logic.cpp    testes de lógica fora do hardware (inclui o próprio .ino)
+│   └── stubs/            M5Unified/Preferences/WiFi/WebServer de mentira para o PC
 ├── docs/
 │   └── PLANO.md          plano de evolução diária
-└── .github/workflows/    CI de compilação (arduino-cli + M5Unified)
+└── .github/workflows/    CI: testes (g++ + sanitizers) e compilação (arduino-cli + M5Unified)
 ```
 
 ## 🗺️ Roadmap
