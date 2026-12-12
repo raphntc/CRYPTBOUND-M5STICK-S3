@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <i>visão de cima · mundo aberto 64×40 tiles · 10 regiões · 3 capítulos · chefe com fases · 2 finais · trilha sonora · controle pelo celular · arte 100% por código</i>
+  <i>visão de cima · mundo aberto 64×48 tiles · 12 regiões · 3 capítulos · chefe com fases · 6 memórias · 2 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
 ## ▶ Assista: do loading ao menu
@@ -419,6 +419,85 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 - **Espinhos** e fantasmas custam vidas — você renasce na última vela acesa
   (ou na entrada do capítulo, se ainda não acendeu nenhuma)
 
+## 🧭 Guia da cripta
+
+O mundo é aberto, mas há uma ordem natural, a mesma que o **Diário da Vela** sugere
+como "Objetivo" (no mapa, BtnB):
+
+1. **Acorde no Cemitério** e leia a placa: ela ensina os 2 botões. Converse com o
+   **Coveiro** e com a **Vela Anciã**, no Salão das Velas, logo a leste
+2. **Ache a chave de pedra** no Túmulo Secreto, no noroeste
+3. **Abra a porta de pedra**, no caminho a leste do Cemitério. Começa o capítulo 2
+4. **Ache a chave do silêncio** no Santuário, a nordeste da Praça das Velas
+5. **Reacenda pelo menos 8 almas**. Sem elas o Guardião não sente os golpes
+6. **Derrote o Guardião** no trono: fuja da investida e golpeie quando ele estiver tonto
+7. **Leve as almas ao altar** do trono. Com as **14**, o final é o verdadeiro. Com as
+   14 almas **e as 6 memórias**, vem o epílogo
+
+Sem pressa: os **degraus no sul do Poço** descem para o **Ossuário** e as **Catacumbas**.
+Lá embaixo há duas memórias e a **alavanca** que abre o atalho para o Cemitério.
+
+<details>
+<summary><b>🗝️ Onde está cada coisa (spoiler)</b></summary>
+
+| Região | Almas | O que mais tem lá |
+|---|:---:|---|
+| Cemitério | 3 | Baú da **bota de osso**, **Memória 1**, Coveiro, placa, 1 fantasma |
+| Túmulo Secreto | 1 | **Chave de pedra** e uma **parede falsa** (parece igual às outras) |
+| Bosque Secreto | 1 | Baú de **coração extra**, escondido ao norte do Salão |
+| Salão das Velas | 0 | Vela Anciã, velas de checkpoint, 1 fantasma |
+| Biblioteca Morta | 1 | **Memória 2**, Bibliotecário |
+| Praça das Velas | 2 | Placa com as direções, 2 fantasmas |
+| Poço das Almas | 2 | Uma alma numa ilha do lago, degraus para baixo, 1 fantasma |
+| Santuário | 1 | **Chave do silêncio**, **Memória 3**, 1 fantasma |
+| Antecâmara | 1 | Baú de **coração extra**, **Memória 4**, Ferreiro de Ossos, placa, 1 fantasma |
+| Trono do Guardião | 2 | O Guardião, o altar, 1 fantasma |
+| Catacumbas | 0 | **Memória 5**, **alavanca** do portão, 1 fantasma |
+| Ossuário | 0 | **Memória 6**, Eco, placa, 1 fantasma |
+
+As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 no capítulo 3.
+
+</details>
+
+## ⚔️ Combate em detalhe
+
+| Coisa | Como funciona |
+|---|---|
+| **Golpe de chama** (BtnA) | Acerta o que está logo à frente da Vela, a ~26 px. A mira automática vira a Vela para o alvo mais perto antes do golpe |
+| **Ataque carregado** | Segure BtnA. O anel aparece depois de 0,22 s e enche aos 0,65 s. Solte cheio para uma explosão de ~42 px em volta, que liberta todos os fantasmas comuns do raio e também conta como golpe no Guardião |
+| **Vida** | Começa com 3 corações e vai até 5 com os baús. Cada toque de fantasma, do Guardião ou dos espinhos tira 1, com 1,3 s de invencibilidade (a Vela pisca) |
+| **Corações no chão** | Quando a Vela está ferida, um fantasma libertado às vezes (cerca de 1 em 3) deixa um coração |
+| **Morte** | Você renasce na última vela acesa que tocou, com a vida cheia. Sem checkpoint, renasce na entrada do capítulo. O save conta as mortes |
+| **Fantasmas comuns** | Vagueiam em volta de casa e perseguem quando a Vela chega a ~62 px. São bem mais lentos que ela, que fica ainda mais rápida com a bota de osso |
+| **Fantasmas de sangue** | O Guardião invoca 1 a cada golpe que leva. São mais rápidos e perseguem de mais longe (~120 px) |
+
+**O Guardião**, passo a passo:
+
+1. Só acorda quando a Vela entra no trono, e nunca sai de lá
+2. Persegue devagar. Perto o bastante, **brilha em vermelho** por 0,65 s: é o aviso. Saia da linha dele
+3. **Avança em linha reta** por ~0,4 s
+4. Fica **tonto** (estrelinhas): 0,65 s, ou 1 s se bateu na parede. É a hora de golpear
+5. Leva **3 golpes**, e só se você tiver **8+ almas** (sem elas a barra dele fica cinza).
+   A cada golpe ele invoca um fantasma de sangue e fica mais agressivo: descansa menos
+   entre as investidas
+6. Vencido, ele fala com a Vela numa cena curta, e o altar pode ser aceso
+
+## 🖥️ HUD, mapa, diário e memórias
+
+- **HUD** (no alto, à esquerda): corações cheios e vazios, `almas N/14`, as chaves que
+  você já tem (a de pedra em osso, a do silêncio em ouro) e a bota de osso. À direita
+  fica a **bateria**. Na luta, aparece embaixo a barra do **GUARDIÃO**
+- **Avisos** curtos aparecem no meio do alto da tela: nome da região ao entrar, item
+  pego, porta trancada, "Fantasma libertado!"
+- **Mapa** (segure A+B, ou START no celular): o mundo em 3 px por tile, rolando sozinho
+  até a Vela. Regiões não visitadas ficam no escuro, e a região atual tem um contorno
+  pulsando. A legenda mostra alma, chave, baú, memória, vela (ponto de renascer) e você,
+  com os contadores de almas e memórias embaixo
+- **Diário da Vela** (BtnB no mapa): capítulo atual; almas, chaves e baús; vida máxima e
+  bota; tempo de jogo e mortes; regiões e memórias encontradas; e o **objetivo** do momento
+- **Memórias** (BtnB no diário): as 6 páginas do Sineiro, com as que faltam marcadas como
+  vazias. BtnB passa para a próxima, A volta ao jogo
+
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
 ## 🎮 Controles — só 2 botões!
@@ -496,6 +575,21 @@ As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
+## 💾 Save
+
+O progresso fica na memória interna do M5StickS3 (NVS), sem cartão:
+
+- **Quando salva**: ao pegar alma, chave, baú ou memória, ao acender um checkpoint, ao puxar
+  a alavanca, ao entrar numa região nova ou num capítulo, ao renascer, nos finais, ao mudar
+  volume ou Wi-Fi, e a cada 2 minutos de jogo
+- **O que salva**: posição exata e direção da Vela, almas, chaves, baús, memórias, portão
+  do atalho, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
+  tempo de jogo, mortes, volume e Wi-Fi
+- **Saves antigos**: os das versões 0.1 a 0.4 continuam valendo. O jogo migra o que existe
+  e começa do zero só o que é novo. Valores corrompidos são corrigidos ao carregar
+- **Começar de novo**: menu → **Novo jogo** pede um segundo BtnA antes de apagar.
+  **Continuar** volta exatamente de onde você parou
+
 ## 🚀 Como compilar e gravar
 
 Pré-requisitos: placa **M5StickS3** no Arduino IDE (ou `arduino-cli`), core **ESP32** e
@@ -538,6 +632,42 @@ As imagens do README:
 python3 scripts/gen_media.py      # precisa do M5GFX (~/Arduino/libraries/M5GFX ou M5GFX_SRC=...)
 python3 scripts/gen_video.py      # vídeo loading → menu (precisa de ffmpeg)
 ```
+
+## ⚙️ Por dentro
+
+- **Um arquivo só**: `cryptbound/cryptbound.ino` tem o jogo inteiro: mundo, história,
+  arte, som, save e o portal do controle. Nenhuma imagem ou som é carregado de fora:
+  tudo é desenhado e tocado por código
+- **Tela**: cada quadro é desenhado num framebuffer de 240×135 (16 bits, ~64 KB) e
+  enviado de uma vez, sem piscar. A lógica roda em passo fixo de 60 Hz, com até 3
+  passos por quadro se a tela atrasar
+- **Mundo**: 64×48 tiles de 16 px guardados como texto (`WORLD[]`). Cada letra é um tipo
+  de tile (`#` parede, `,` grama, `~` água, `k` caixão, `G` portão...). Detalhes como
+  rachaduras, musgo e o formato do túmulo vêm de um hash da posição, então são sempre os
+  mesmos no mesmo lugar
+- **Bonecos**: desenhados com primitivas (elipses, triângulos, linhas) com contorno, luz
+  e sombra. Animação por `millis()`: 4 quadros de passo, chamas tremendo, fantasmas
+  ondulando
+- **Som**: sequenciador próprio, não-bloqueante, com 6 vozes no speaker. As notas vêm de
+  `scripts/gen_music.py`
+- **Controle web**: o ESP32 cria o ponto de acesso `CRYPTBOUND-CTRL`, um DNS que responde
+  tudo (portal cativo) e um servidor HTTP que entrega a página do gamepad e recebe
+  `/s?m=<bits>&n=<contador>`
+- **Tamanho** (compilado para ESP32-S3): ~1,1 MB de flash (33%) e ~64 KB de RAM global (19%)
+
+## ❓ Problemas comuns
+
+| Problema | O que fazer |
+|---|---|
+| A página do controle não abre sozinha | Abra o navegador e acesse **http://192.168.4.1** |
+| O celular desconecta da rede "sem internet" | Escolha **manter conectado / usar mesmo assim** no aviso do Android |
+| Não acho a rede **CRYPTBOUND-CTRL** | Confira no menu se **WiFi controle** está **ON** |
+| A tela escureceu | Ficou 45 s sem toque: é economia de bateria. O primeiro toque só acorda a tela |
+| A porta não abre | Cada porta pede a sua chave. A cor da moldura mostra qual: osso = pedra, ouro = silêncio |
+| O Guardião não sente os golpes | Você precisa de **8 almas** acesas (a barra dele fica cinza até lá) |
+| O altar não acende | O Guardião ainda está vivo, ou faltam almas |
+| Quero rever uma memória | No jogo, segure A+B para abrir o mapa e aperte BtnB duas vezes |
+| Som alto demais no ônibus | Menu → **Volume**: mudo, baixo, médio ou alto |
 
 ## 🗂️ Estrutura do projeto
 
