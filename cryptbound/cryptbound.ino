@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.3.2)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.4.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -38,6 +38,17 @@
 //  personagens 100% originais, desenhados por codigo.
 //  Save em NVS: posicao, direcao, almas, chaves, regioes
 //  visitadas, zona liberada, som e Wi-Fi.
+//
+//  v0.4.0 (grande revisao): framebuffer sem flicker e 60 fps
+//  estaveis; Guardiao com 3 fases (investida + invocacao);
+//  ataque carregado (segurar BtnA); mira automatica para o
+//  alvo mais perto; checkpoints nas velas; 3 baus (coracao
+//  extra e bota de osso); coracoes que caem dos fantasmas;
+//  NPCs que reagem ao progresso; final verdadeiro com as 14
+//  almas; Diario da Vela com objetivo atual; mapa com nevoa
+//  de guerra; volume em 4 niveis; bateria no HUD; brilho que
+//  economiza quando parado; controle web com "batimento"
+//  (nunca fica preso andando) e direcional deslizante.
 // ============================================================
 
 #include <M5Unified.h>
@@ -51,7 +62,7 @@
 // ---------- Tipos (antes de qualquer funcao: licao do .ino) ----------
 enum GameState {
   ST_LOADING, ST_MENU, ST_HELP, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
-  ST_DIALOG, ST_DEAD
+  ST_DIALOG, ST_DEAD, ST_DIARY
 };
 enum Dir { DIR_DOWN = 0, DIR_LEFT = 1, DIR_UP = 2, DIR_RIGHT = 3 };
 
@@ -65,7 +76,12 @@ struct FlameDef { int8_t tx, ty; };
 struct NpcDef   { int8_t tx, ty; const char* name; const char* lines[4]; };
 struct SignDef  { int8_t tx, ty; const char* title; const char* lines[4]; };
 struct Ghost    { float x, y, hx, hy; int8_t dir; bool alive, guardian;
-                  unsigned long nextTurnMs; };
+                  unsigned long nextTurnMs;
+                  // Guardiao (v0.4.0): vida, modo e investida
+                  int8_t hp; uint8_t mode; float dvx, dvy;
+                  unsigned long modeUntil, invulnUntil; };
+struct ChestDef { int8_t tx, ty; uint8_t reward; const char* msg; };
+struct Pickup   { float x, y; unsigned long until; bool active; };
 struct Region   { const char* name; int8_t x0, y0, x1, y1; uint8_t zone; };
 
 // ---------- Constantes ----------
@@ -80,9 +96,22 @@ static const int N_ZONES = 3;
 static const int N_REGIONS = 10;
 static const int TOTAL_FLAMES = 14;
 static const int FLAMES_FOR_THRONE = 8;
-static const int MAX_GHOST = 9;
-static const int MAX_PART = 32;
+static const int MAX_GHOST = 11;   // 8 errantes + Guardiao + 2 invocados
+static const int GUARDIAN = 8;     // indice do Guardiao em ghosts[]
+static const int N_WANDER = 8;
+static const int MAX_PART = 48;
+static const int MAX_PICKUP = 4;
+static const int N_CHESTS = 3;
+static const int MAX_LIVES = 5;
 static const float WALK_V = 1.55f;
+static const float BOOT_V = 1.95f;          // com a bota de osso
+static const int GUARDIAN_HP = 3;
+static const unsigned long FRAME_MS = 16;   // ~60 fps
+static const unsigned long DIM_AFTER_MS = 45000;
+// modos do Guardiao
+enum { GM_FLOAT = 0, GM_WINDUP = 1, GM_DASH = 2, GM_STUN = 3 };
+// recompensas dos baus
+enum { RW_HEART = 0, RW_BOOT = 1 };
 
 #define RGB565(r, g, b) \
   ((uint16_t)(((r) & 0xF8) << 8 | ((g) & 0xFC) << 3 | ((b) >> 3)))
@@ -203,6 +232,14 @@ static const char* OUTRO[5] = {
   "pela cripta inteira.",
   "VELA: Boa noite, Guardiao.",
 };
+// final verdadeiro (v0.4.0): as 14 almas acesas
+static const char* OUTRO_TRUE[5] = {
+  "VELA: Catorze chamas...",
+  "VELA: ...todas acesas.",
+  "O sino da torre volta a tocar",
+  "e a cripta inteira amanhece.",
+  "GUARDIAO: ...obrigado, Vela.",
+};
 
 // 14 chamas das almas (id = indice, p/ save)
 static const FlameDef FLAMES[TOTAL_FLAMES] = {
@@ -247,11 +284,42 @@ static const SignDef SIGNS[3] = {
     "Traga almas ao altar,",
     "ou nao traga nada.\""}},
 };
-// fantasmas: tile de origem (o ultimo e o Guardiao, no trono)
-static const int8_t GHOST_HOME[MAX_GHOST][2] = {
+// NPCs reagem ao progresso (v0.4.0): falas depois da chave/almas
+static const char* NPC_AFTER[3][4] = {
+  {"VELA ANCIA: A chave de pedra!",
+   "A porta a leste do caminho",
+   "agora te obedece, pequena.",
+   "Cuidado com os fantasmas da praca."},
+  {"BIBLIOTECARIO: A chave do silencio...",
+   "A porta fica a leste da praca.",
+   "Segure BtnA para juntar a chama",
+   "e solte: ela queima em volta. Shhh."},
+  {"FERREIRO: Sinto o calor das almas!",
+   "Golpeie o Guardiao tres vezes.",
+   "Quando ele brilhar, saia da frente:",
+   "ele avanca como um touro."},
+};
+// baus (v0.4.0): abrem com BtnA; recompensa permanente
+static const ChestDef CHESTS[N_CHESTS] = {
+  {20, 7,  RW_HEART, "Coracao extra! Vida maxima +1"},
+  {19, 37, RW_BOOT,  "Bota de osso! Voce anda mais rapido"},
+  {53, 37, RW_HEART, "Coracao extra! Vida maxima +1"},
+};
+// fantasmas: tile de origem (8 errantes; o 9o e o Guardiao, no trono;
+// os 2 ultimos sao invocados pelo Guardiao e nascem perto dele)
+static const int8_t GHOST_HOME[N_WANDER + 1][2] = {
   {17, 25}, {7, 31}, {26, 22}, {39, 18}, {34, 35},
   {41, 6}, {50, 28}, {58, 28}, {58, 20},
 };
+
+// ---------- Framebuffer (v0.4.0) ----------
+// Tudo e desenhado num sprite de 240x135 e enviado de uma vez no fim
+// do quadro: acabou o flicker/tearing de redesenhar direto na tela.
+// Se faltar memoria para o sprite, cai no desenho direto (como antes).
+static M5Canvas canvas(&M5.Display);
+static lgfx::LovyanGFX* gfxp = &M5.Display;
+static bool useCanvas = false;
+#define gfx (*gfxp)
 
 // ---------- Estado ----------
 static Preferences prefs;
@@ -259,6 +327,16 @@ static GameState state = ST_MENU;
 static uint8_t menuSel = 0, chapterSel = 0;
 static uint8_t unlockedZone = 0;
 static bool finished = false, soundOn = true, wifiOn = true;
+static bool finishedTrue = false;  // final verdadeiro (14 almas)
+static uint8_t volumeLvl = 2;      // 0 = mudo, 1..3
+static uint8_t chestsMask = 0;
+static bool hasBoot = false;
+static int8_t maxLives = 3;
+static uint16_t deaths = 0;
+static uint32_t playSeconds = 0;   // tempo de jogo (salvo)
+static unsigned long playAccumMs = 0;
+static float cpX = -1, cpY = -1;   // checkpoint (vela acesa)
+static int8_t cpCandleTx = -1, cpCandleTy = -1;
 static uint32_t flamesMask = 0;
 static uint8_t keysMask = 0;
 static uint16_t visitedMask = 0;   // bit por regiao
@@ -281,6 +359,16 @@ static const char* loadingTitle = "CRYPTBOUND";
 static float px, py;
 static Dir facing = DIR_RIGHT;
 static int8_t lives = 3;
+static Pickup pickups[MAX_PICKUP];
+static unsigned long shakeUntil = 0;
+static unsigned long aDownMs = 0;     // ataque carregado
+static bool aCharging = false;
+static unsigned long novaUntil = 0;
+static float novaX = 0, novaY = 0;
+static unsigned long lastInputMs = 0; // brilho economico
+static bool dimmed = false;
+static unsigned long lastFrameMs = 0;
+static unsigned long guardianMsgMs = 0;
 static float camX = 0, camY = 0;
 static bool walkingNow = false;
 static unsigned long hurtUntil = 0, swingUntil = 0, bothHeldSince = 0;
@@ -354,7 +442,7 @@ animation:flick .55s steps(3) infinite alternate;box-shadow:0 0 16px #f2a63e99}
 /* ===== deck: dpad | pilulas | A/B ===== */
 .deck{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px;padding:0 6px}
 .dpad{display:grid;grid-template-columns:repeat(3,58px);grid-template-rows:repeat(3,58px);
-filter:drop-shadow(0 6px 5px #000a)}
+filter:drop-shadow(0 6px 5px #000a);touch-action:none}
 .btn{cursor:pointer;touch-action:none;display:flex;align-items:center;justify-content:center}
 .arm{background:linear-gradient(145deg,#2e302e,#141514);color:#cfc8ae;font-size:21px;
 box-shadow:inset 0 2px 0 #4c4e48,inset 0 -4px 6px #000}
@@ -402,9 +490,9 @@ box-shadow:0 7px 0 #33200a,inset 0 3px 5px #fff7;margin-top:34px}
 </div><small>DOT MATRIX WITH CANDLELIGHT</small></div>
 <div class="deck">
 <div class="dpad">
-<div class="btn diag" data-b="up,left">&#8598;</div><div class="btn arm up" data-b="up">&#9650;</div><div class="btn diag" data-b="up,right">&#8599;</div>
-<div class="btn arm left" data-b="left">&#9664;</div><div class="pivot"></div><div class="btn arm right" data-b="right">&#9654;</div>
-<div class="btn diag" data-b="down,left">&#8601;</div><div class="btn arm down" data-b="down">&#9660;</div><div class="btn diag" data-b="down,right">&#8600;</div>
+<div class="btn diag" data-d="up,left">&#8598;</div><div class="btn arm up" data-d="up">&#9650;</div><div class="btn diag" data-d="up,right">&#8599;</div>
+<div class="btn arm left" data-d="left">&#9664;</div><div class="pivot"></div><div class="btn arm right" data-d="right">&#9654;</div>
+<div class="btn diag" data-d="down,left">&#8601;</div><div class="btn arm down" data-d="down">&#9660;</div><div class="btn diag" data-d="down,right">&#8600;</div>
 </div>
 <div class="mid">
 <div class="pills">
@@ -418,31 +506,81 @@ box-shadow:0 7px 0 #33200a,inset 0 3px 5px #fff7;margin-top:34px}
 <div class="roundwrap"><div class="btn round" id="a" data-b="a">A</div><label>ACAO</label></div>
 </div>
 </div>
-<div class="foot">direcional explora (diagonais nos cantos) - A interage/ataca - B anda - START mapa - SELECT vibracao</div>
+<div class="foot">direcional explora (deslize o dedo; diagonais nos cantos) - A interage/ataca (segure para carregar) - B anda - START mapa - SELECT vibracao</div>
 </div>
 <script>
-var vib=true,st=document.getElementById('status');
+// Protocolo v0.4.0: o estado inteiro vai num bitmask (/s?m=..&n=..)
+// e repete a cada 180ms enquanto algo estiver apertado. Se o celular
+// sair da rede ou a pagina dormir, o jogo solta tudo sozinho.
+var vib=true,st=document.getElementById('status'),bits=0,last=0,ok=true,dpLast='';
+var B={up:1,down:2,left:4,right:8,a:16,b:32,start:64};
 var names={up:'CIMA',down:'BAIXO',left:'ESQUERDA',right:'DIREITA',a:'A - ACAO',b:'B - ANDAR',start:'START - MAPA'};
-function send(b,s){fetch('/input?b='+b+'&s='+s).catch(function(){});}
+function push(){last=Date.now();
+ fetch('/s?m='+bits+'&n='+(last%1000000000),{cache:'no-store'}).then(function(){
+  if(!ok){ok=true;st.textContent='CONECTADO - CRYPTBOUND-CTRL';}}).catch(function(){
+  ok=false;st.textContent='SEM CONEXAO - VOLTE PARA A REDE CRYPTBOUND-CTRL';});}
+function setBit(k,on){var o=bits;if(on)bits|=B[k];else bits&=~B[k];if(bits!==o)push();}
+setInterval(function(){if(bits||Date.now()-last>1500)push();},180);
 function buzz(){if(vib&&navigator.vibrate)navigator.vibrate(14);}
+// direcional: um toque so, deslizar troca a direcao (8 setores)
+var dp=document.querySelector('.dpad'),dpId=null,cells=dp.querySelectorAll('[data-d]');
+var SECT={'0':['right'],'1':['down','right'],'2':['down'],'3':['down','left'],'4':['left'],
+ '-4':['left'],'-3':['up','left'],'-2':['up'],'-1':['up','right']};
+function dpSet(d){['up','down','left','right'].forEach(function(k){setBit(k,d.indexOf(k)>=0);});
+ cells.forEach(function(c){var cd=c.dataset.d.split(',');
+  var on=d.length>0&&cd.every(function(k){return d.indexOf(k)>=0;})&&(cd.length===2?d.length===2:true);
+  c.classList.toggle('on',on);});
+ var key=d.join();if(key&&key!==dpLast){buzz();st.textContent=d.map(function(k){return names[k];}).join(' + ');}
+ dpLast=key;}
+function dpMove(e){var r=dp.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,y=e.clientY-r.top-r.height/2;
+ if(Math.sqrt(x*x+y*y)<r.width*0.12){dpSet([]);return;}
+ dpSet(SECT[String(Math.round(Math.atan2(y,x)*4/Math.PI))]);}
+dp.addEventListener('pointerdown',function(e){e.preventDefault();dpId=e.pointerId;
+ try{dp.setPointerCapture(e.pointerId);}catch(_){}dpMove(e);});
+dp.addEventListener('pointermove',function(e){if(e.pointerId===dpId){e.preventDefault();dpMove(e);}});
+['pointerup','pointercancel','lostpointercapture'].forEach(function(t){dp.addEventListener(t,function(e){
+ if(e.pointerId===dpId){dpId=null;dpSet([]);}});});
+// A / B / START: cada botao segue o proprio dedo (multitoque)
 document.querySelectorAll('[data-b]').forEach(function(el){
- var bs=el.dataset.b.split(','),down=false;
- function on(e){e.preventDefault();if(down)return;down=true;el.classList.add('on');buzz();
-  bs.forEach(function(b){send(b,1);});
-  st.textContent=bs.map(function(b){return names[b];}).join(' + ');}
- function off(e){if(e)e.preventDefault();if(!down)return;down=false;el.classList.remove('on');
-  bs.forEach(function(b){send(b,0);});}
- el.addEventListener('pointerdown',on);
- el.addEventListener('pointerup',off);el.addEventListener('pointercancel',off);
- el.addEventListener('pointerleave',off);el.addEventListener('contextmenu',function(e){e.preventDefault();});
+ var k=el.dataset.b,id=null;
+ el.addEventListener('pointerdown',function(e){e.preventDefault();if(id!==null)return;id=e.pointerId;
+  try{el.setPointerCapture(id);}catch(_){}el.classList.add('on');buzz();setBit(k,true);st.textContent=names[k];});
+ ['pointerup','pointercancel','lostpointercapture'].forEach(function(t){el.addEventListener(t,function(e){
+  if(e.pointerId!==id)return;id=null;el.classList.remove('on');setBit(k,false);});});
 });
+document.querySelectorAll('.btn').forEach(function(el){el.addEventListener('contextmenu',function(e){e.preventDefault();});});
+document.addEventListener('visibilitychange',function(){if(document.hidden){bits=0;push();}});
 var sel=document.getElementById('select');
 sel.addEventListener('pointerdown',function(e){e.preventDefault();sel.classList.add('on');
  vib=!vib;st.textContent='VIBRACAO '+(vib?'LIGADA':'DESLIGADA');buzz();});
 ['pointerup','pointercancel','pointerleave'].forEach(function(t){
  sel.addEventListener(t,function(){sel.classList.remove('on');});});
+push();
 </script></body></html>)HTML";
 
+static unsigned long vLastMs = 0;   // ultimo pacote do celular
+static long vSeq = -1;
+static bool vLinked = false;        // celular mandou algo recentemente
+static void releaseVirtual() {
+  vLeft = vRight = vUp = vDown = vA = vB = vStart = false;
+}
+// /s?m=<bitmask>&n=<carimbo>: estado inteiro do controle (v0.4.0)
+static void handleState() {
+  long n = webServer.arg("n").toInt();
+  long m = webServer.arg("m").toInt();
+  // descarta pacote atrasado; aceita se o relogio do celular "virou"
+  if (vSeq < 0 || n >= vSeq || vSeq - n > 60000) {
+    vSeq = n;
+    vUp = m & 1; vDown = m & 2; vLeft = m & 4; vRight = m & 8;
+    vA = m & 16; vB = m & 32; vStart = m & 64;
+  }
+  vLastMs = millis();
+  vLinked = true;
+  webServer.sendHeader("Cache-Control", "no-store");
+  webServer.send(200, "text/plain", "ok");
+}
+// protocolo antigo (v0.2-v0.3): um botao por pedido; mantido para
+// paginas que ficaram abertas no celular durante a atualizacao
 static void handleInput() {
   String b = webServer.arg("b");
   bool s = webServer.arg("s") == "1";
@@ -453,6 +591,8 @@ static void handleInput() {
   else if (b == "a") vA = s;
   else if (b == "b") vB = s;
   else if (b == "start") vStart = s;
+  vLastMs = millis();
+  vLinked = true;
   webServer.send(200, "text/plain", "ok");
 }
 static void handleRoot() { webServer.send_P(200, "text/html", GAMEPAD_HTML); }
@@ -466,6 +606,7 @@ static void wifiStart() {
   WiFi.softAP("CRYPTBOUND-CTRL");
   dnsServer.start(53, "*", WiFi.softAPIP());
   webServer.on("/", handleRoot);
+  webServer.on("/s", handleState);
   webServer.on("/input", handleInput);
   webServer.onNotFound(handleNotFound);
   webServer.begin();
@@ -478,12 +619,17 @@ static void wifiStop() {
   WiFi.softAPdisconnect(true);
   WiFi.mode(WIFI_OFF);
   wifiRunning = false;
-  vLeft = vRight = vUp = vDown = vA = vB = vStart = false;
+  vLinked = false;
+  releaseVirtual();
 }
 static void wifiTick() {
   if (!wifiRunning) return;
   dnsServer.processNextRequest();
   webServer.handleClient();
+  // batimento: sem noticia do celular por 800ms, solta tudo
+  // (nunca fica andando sozinho se o celular sair da rede)
+  if (millis() - vLastMs > 800) releaseVirtual();
+  if (millis() - vLastMs > 4000) vLinked = false;
 }
 static void pollInput() {
   heldA = M5.BtnA.isPressed() || vA;
@@ -503,7 +649,7 @@ static void pollInput() {
 // 4 sino/caixa de musica, 5 pad, 6 SFX camada. Nada bloqueia:
 // musicTick()/sfxTick() so disparam notas vencidas a cada loop.
 // [MUSIC-TABLES-BEGIN] gerado por scripts/gen_music.py — nao editar a mao
-enum SongId { SONG_NONE = -1, SONG_LOADING, SONG_MENU, SONG_EXPLORE0, SONG_EXPLORE1, SONG_EXPLORE2, SONG_TENSION, SONG_CUTSCENE, SONG_ENDING, SONG_FAN_SOUL, SONG_FAN_KEY, SONG_FAN_SECRET, SONG_FAN_CHAPTER, SONG_FAN_DEATH, SONG_COUNT };
+enum SongId { SONG_NONE = -1, SONG_LOADING, SONG_MENU, SONG_EXPLORE0, SONG_EXPLORE1, SONG_EXPLORE2, SONG_TENSION, SONG_CUTSCENE, SONG_ENDING, SONG_FAN_SOUL, SONG_FAN_KEY, SONG_FAN_SECRET, SONG_FAN_CHAPTER, SONG_FAN_DEATH, SONG_FAN_BOSS, SONG_COUNT };
 static const MEvent EV_LOADING[] = {
   {0,50,16,1},{0,57,16,4},{0,74,4,3},{4,77,4,3},{4,86,3,3},{8,81,3,0},
   {8,89,3,3},{11,79,1,0},{12,62,4,0},{12,65,4,2},{12,69,4,4},{12,77,2,0},
@@ -683,6 +829,10 @@ static const MEvent EV_FAN_CHAPTER[] = {
 static const MEvent EV_FAN_DEATH[] = {
   {0,50,16,1},{0,74,4,0},{4,73,4,0},{8,70,4,0},{12,69,4,0},
 };
+static const MEvent EV_FAN_BOSS[] = {
+  {0,50,8,1},{0,62,4,0},{0,65,4,2},{4,57,4,1},{4,64,4,0},{4,67,4,2},
+  {8,50,8,1},{8,66,8,0},{8,69,8,2},{8,86,8,3},
+};
 static const SongDef SONGS[SONG_COUNT] = {
   {EV_LOADING, 14, 400, 16, false},  // LOADING
   {EV_MENU, 258, 390, 160, true},  // MENU
@@ -697,8 +847,9 @@ static const SongDef SONGS[SONG_COUNT] = {
   {EV_FAN_SECRET, 5, 220, 16, false},  // FAN_SECRET
   {EV_FAN_CHAPTER, 8, 220, 16, false},  // FAN_CHAPTER
   {EV_FAN_DEATH, 5, 320, 16, false},  // FAN_DEATH
+  {EV_FAN_BOSS, 10, 180, 16, false},  // FAN_BOSS
 };
-enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_COUNT };
+enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_COUNT };
 static const SfxNote SFXN_STEP_A[] = {{0,147,45,1}};
 static const SfxNote SFXN_STEP_B[] = {{0,131,45,1}};
 static const SfxNote SFXN_TURN[] = {{0,440,35,1},{35,587,45,1}};
@@ -717,6 +868,13 @@ static const SfxNote SFXN_DOOR_OPEN[] = {{0,147,120,1},{110,156,120,1},{220,165,
 static const SfxNote SFXN_ALTAR_DENIED[] = {{0,220,140,1},{140,156,220,1}};
 static const SfxNote SFXN_MAP[] = {{0,698,60,1},{60,587,90,1}};
 static const SfxNote SFXN_CANDLE[] = {{0,1175,120,1},{90,1760,160,6}};
+static const SfxNote SFXN_CHEST[] = {{0,294,80,1},{70,349,80,1},{140,440,80,1},{210,587,200,6},{210,698,200,1}};
+static const SfxNote SFXN_HEART[] = {{0,880,60,1},{60,1175,110,6}};
+static const SfxNote SFXN_CHARGE[] = {{0,587,50,1},{50,698,50,1},{100,880,50,1},{150,1175,120,6}};
+static const SfxNote SFXN_NOVA[] = {{0,1175,40,1},{30,880,40,6},{60,698,50,1},{100,587,60,6},{150,440,120,1}};
+static const SfxNote SFXN_BOSS_WINDUP[] = {{0,73,160,1},{0,104,160,6},{180,73,200,1},{180,104,200,6}};
+static const SfxNote SFXN_BELL[] = {{0,294,900,6},{0,440,900,1},{1000,294,900,6},{1000,370,900,1},{2000,294,1200,6},{2000,440,1200,1}};
+static const SfxNote SFXN_CONFIRM_WIPE[] = {{0,294,80,1},{100,294,80,1}};
 static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_STEP_A, 1, 45},  // STEP_A
   {SFXN_STEP_B, 1, 45},  // STEP_B
@@ -736,6 +894,13 @@ static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_ALTAR_DENIED, 2, 360},  // ALTAR_DENIED
   {SFXN_MAP, 2, 150},  // MAP
   {SFXN_CANDLE, 2, 250},  // CANDLE
+  {SFXN_CHEST, 5, 410},  // CHEST
+  {SFXN_HEART, 2, 170},  // HEART
+  {SFXN_CHARGE, 4, 270},  // CHARGE
+  {SFXN_NOVA, 5, 270},  // NOVA
+  {SFXN_BOSS_WINDUP, 4, 380},  // BOSS_WINDUP
+  {SFXN_BELL, 6, 3200},  // BELL
+  {SFXN_CONFIRM_WIPE, 2, 180},  // CONFIRM_WIPE
 };
 // [MUSIC-TABLES-END]
 
@@ -820,13 +985,13 @@ static void sfxTick() {
 // qual tema toca agora (loading/menu/exploracao/tensao/cutscene/final)
 static int8_t desiredSong() {
   switch (state) {
-    case ST_LOADING: return loadingBoot ? SONG_LOADING : curSong;
+    case ST_LOADING: return loadingBoot ? (int8_t)SONG_LOADING : curSong;
     case ST_MENU: case ST_HELP: case ST_CHAPTERS: return SONG_MENU;
     case ST_CUTSCENE: return cutIsOutro ? SONG_ENDING : SONG_CUTSCENE;
     case ST_DEAD: return SONG_NONE;
-    default: break;  // PLAY / MAP / DIALOG: mundo
+    default: break;  // PLAY / MAP / DIALOG / DIARIO: mundo
   }
-  Ghost& g = ghosts[MAX_GHOST - 1];
+  Ghost& g = ghosts[GUARDIAN];
   bool nearGuardian = g.alive && (curRegion == 8 ||
       (px - g.x) * (px - g.x) + (py - g.y) * (py - g.y) < 220.0f * 220.0f);
   if (nearGuardian) return SONG_TENSION;
@@ -862,10 +1027,15 @@ static void musicTick() {
     curSong = SONG_NONE;  // tema 1x (loading) acabou; proximo assume
 }
 
-// ---------- Save (v0.2: posicao no mundo aberto) ----------
+// ---------- Save (v0.4.0 = ver 3; migra v0.1/v0.2/v0.3) ----------
+static const uint8_t VOLUME_TABLE[4] = {0, 70, 150, 230};
+static void applyVolume() {
+  soundOn = volumeLvl > 0;
+  M5.Speaker.setVolume(VOLUME_TABLE[volumeLvl & 3]);
+}
 static void saveProgress() {
   prefs.begin("cryptbound", false);
-  prefs.putUChar("ver", 2);
+  prefs.putUChar("ver", 3);
   prefs.putFloat("posx", px);
   prefs.putFloat("posy", py);
   prefs.putUChar("facing", (uint8_t)facing);
@@ -874,8 +1044,18 @@ static void saveProgress() {
   prefs.putUChar("keys", keysMask);
   prefs.putUShort("visited", visitedMask);
   prefs.putBool("finished", finished);
-  prefs.putBool("sound", soundOn);
+  prefs.putBool("sound", soundOn);   // mantido p/ downgrade
   prefs.putBool("wifi", wifiOn);
+  // v0.4.0
+  prefs.putUChar("vol", volumeLvl);
+  prefs.putUChar("chests", chestsMask);
+  prefs.putBool("boot", hasBoot);
+  prefs.putChar("maxlives", maxLives);
+  prefs.putUShort("deaths", deaths);
+  prefs.putUInt("playsec", playSeconds);
+  prefs.putFloat("cpx", cpX);
+  prefs.putFloat("cpy", cpY);
+  prefs.putBool("truend", finishedTrue);
   prefs.end();
 }
 static void loadProgress() {
@@ -890,19 +1070,47 @@ static void loadProgress() {
   if (ver >= 2) {
     px = prefs.getFloat("posx", 0);
     py = prefs.getFloat("posy", 0);
-    facing = (Dir)prefs.getUChar("facing", DIR_RIGHT);
+    uint8_t f = prefs.getUChar("facing", DIR_RIGHT);
+    facing = f <= 3 ? (Dir)f : DIR_RIGHT;
     visitedMask = prefs.getUShort("visited", 0);
   } else {  // save da v0.1 (salas): mantem almas/chaves, nasce no cemiterio
     px = py = 0;
     facing = DIR_RIGHT;
     visitedMask = 0;
   }
+  if (ver >= 3) {
+    volumeLvl = prefs.getUChar("vol", 2);
+    chestsMask = prefs.getUChar("chests", 0);
+    hasBoot = prefs.getBool("boot", false);
+    maxLives = prefs.getChar("maxlives", 3);
+    deaths = prefs.getUShort("deaths", 0);
+    playSeconds = prefs.getUInt("playsec", 0);
+    cpX = prefs.getFloat("cpx", -1);
+    cpY = prefs.getFloat("cpy", -1);
+    finishedTrue = prefs.getBool("truend", false);
+  } else {  // v0.3 ou antes: o som ON/OFF vira volume medio/mudo
+    volumeLvl = soundOn ? 2 : 0;
+    chestsMask = 0; hasBoot = false; maxLives = 3;
+    deaths = 0; playSeconds = 0; cpX = cpY = -1; finishedTrue = false;
+  }
   prefs.end();
   if (unlockedZone >= N_ZONES) unlockedZone = N_ZONES - 1;
+  if (volumeLvl > 3) volumeLvl = 2;
+  if (maxLives < 3 || maxLives > MAX_LIVES) maxLives = 3;
+  flamesMask &= (1u << TOTAL_FLAMES) - 1;
   if (px < TILE || px > WORLD_W - TILE || py < TILE || py > WORLD_H - TILE) {
     px = ZONE_SPAWN[0][0] * TILE + TILE / 2;
     py = ZONE_SPAWN[0][1] * TILE + TILE / 2;
   }
+  if (cpX < TILE || cpX > WORLD_W - TILE || cpY < TILE || cpY > WORLD_H - TILE)
+    cpX = cpY = -1;
+}
+static void resetProgress() {  // novo jogo: zera tudo menos som/Wi-Fi
+  flamesMask = 0; keysMask = 0; visitedMask = 0;
+  unlockedZone = 0; finished = false; finishedTrue = false;
+  chestsMask = 0; hasBoot = false; maxLives = 3;
+  deaths = 0; playSeconds = 0; playAccumMs = 0;
+  cpX = cpY = -1; cpCandleTx = cpCandleTy = -1;
 }
 static int flamesTotal() {
   int n = 0;
@@ -954,13 +1162,21 @@ static uint8_t zoneAt(float wx) {
 }
 static void resetGhosts() {
   for (int i = 0; i < MAX_GHOST; i++) {
-    ghosts[i].hx = ghosts[i].x = GHOST_HOME[i][0] * TILE + TILE / 2;
-    ghosts[i].hy = ghosts[i].y = GHOST_HOME[i][1] * TILE + TILE / 2;
-    ghosts[i].dir = DIR_DOWN;
-    ghosts[i].alive = true;
-    ghosts[i].guardian = (i == MAX_GHOST - 1);
-    ghosts[i].nextTurnMs = millis() + 600 + i * 370;
+    Ghost& g = ghosts[i];
+    int h = i <= GUARDIAN ? i : GUARDIAN;  // invocados nascem no trono
+    g.hx = g.x = GHOST_HOME[h][0] * TILE + TILE / 2;
+    g.hy = g.y = GHOST_HOME[h][1] * TILE + TILE / 2;
+    g.dir = DIR_DOWN;
+    g.alive = i <= GUARDIAN;
+    g.guardian = (i == GUARDIAN);
+    g.nextTurnMs = millis() + 600 + i * 370;
+    g.hp = g.guardian ? GUARDIAN_HP : 1;
+    g.mode = GM_FLOAT;
+    g.dvx = g.dvy = 0;
+    g.modeUntil = millis() + 2500;
+    g.invulnUntil = 0;
   }
+  for (int i = 0; i < MAX_PICKUP; i++) pickups[i].active = false;
 }
 static void placeAtZone(uint8_t z) {
   px = ZONE_SPAWN[z][0] * TILE + TILE / 2;
@@ -973,7 +1189,8 @@ static void placeAtZone(uint8_t z) {
   camY = py - SCR_H / 2;
 }
 static void startZone(uint8_t z, bool withCutscene) {
-  lives = 3;
+  lives = maxLives;
+  cpX = cpY = -1; cpCandleTx = cpCandleTy = -1;
   resetGhosts();
   placeAtZone(z);
   if (z > unlockedZone) unlockedZone = z;
@@ -1002,7 +1219,7 @@ static void updateParticles() {
     int sx = (int)parts[i].x - (int)camX;
     int sy = (int)parts[i].y - (int)camY;
     if (sx >= 0 && sx < SCR_W && sy >= 0 && sy < SCR_H)
-      M5.Display.fillCircle(sx, sy, 1, parts[i].col);
+      gfx.fillCircle(sx, sy, 1, parts[i].col);
   }
 }
 
@@ -1023,173 +1240,173 @@ static void drawTile(int tx, int ty, int sx, int sy) {
       : (alt ? C_FLOOR : C_FLOOR2);
   if (c == '+') base = C_PATH;
   if (c == '~') base = alt ? C_WATER : RGB565(8, 20, 30);
-  M5.Display.fillRect(sx, sy, TILE, TILE, base);
+  gfx.fillRect(sx, sy, TILE, TILE, base);
   // textura do chao: rejunte de pedra, manchas e graos (hash = estavel)
   if (c == '.' || c == 'C' || c == 'P' || c == 'B' || c == '^' ||
       c == 'o' || c == '@') {
-    M5.Display.drawFastHLine(sx, sy + 15, TILE, RGB565(14, 15, 17));
-    M5.Display.drawFastVLine(sx + (alt ? 7 : 15), sy, TILE,
+    gfx.drawFastHLine(sx, sy + 15, TILE, RGB565(14, 15, 17));
+    gfx.drawFastVLine(sx + (alt ? 7 : 15), sy, TILE,
                              RGB565(20, 21, 24));
     if (h % 4 == 0)
-      M5.Display.fillRect(sx + 2 + (h >> 3) % 10, sy + 3 + (h >> 6) % 9,
+      gfx.fillRect(sx + 2 + (h >> 3) % 10, sy + 3 + (h >> 6) % 9,
                           3, 2, RGB565(38, 39, 42));
     if (h % 7 == 0)  // musgo morto entre as pedras
-      M5.Display.drawFastHLine(sx + 2 + (h >> 5) % 9, sy + 13, 4,
+      gfx.drawFastHLine(sx + 2 + (h >> 5) % 9, sy + 13, 4,
                                RGB565(24, 38, 29));
   }
   if (c == ',' || c == 'A' || c == 't') {
     if (h % 3 == 0)  // terra revirada
-      M5.Display.fillEllipse(sx + 4 + (h >> 3) % 8, sy + 5 + (h >> 6) % 8,
+      gfx.fillEllipse(sx + 4 + (h >> 3) % 8, sy + 5 + (h >> 6) % 8,
                              3, 1, RGB565(34, 28, 22));
     if (h % 9 == 0)  // pedrinha / osso esquecido
-      M5.Display.drawFastHLine(sx + 3 + (h >> 4) % 9, sy + 11, 3, C_BONE_D);
+      gfx.drawFastHLine(sx + 3 + (h >> 4) % 9, sy + 11, 3, C_BONE_D);
   }
   switch (c) {
     case ',':  // tufos secos e galhos caidos
       if (h % 3 == 0) {
         int gx = sx + 3 + (h % 9), gy = sy + 5 + (h >> 4) % 8;
-        M5.Display.drawFastVLine(gx, gy, 4, C_TREE2);
-        M5.Display.drawFastVLine(gx + 3, gy + 1, 3, C_TREE2);
-        M5.Display.drawPixel(gx + 1, gy - 1, RGB565(52, 58, 40));
+        gfx.drawFastVLine(gx, gy, 4, C_TREE2);
+        gfx.drawFastVLine(gx + 3, gy + 1, 3, C_TREE2);
+        gfx.drawPixel(gx + 1, gy - 1, RGB565(52, 58, 40));
       }
       if (h % 11 == 0)
-        M5.Display.drawLine(sx + 2, sy + 13, sx + 9, sy + 10, C_TRUNK);
+        gfx.drawLine(sx + 2, sy + 13, sx + 9, sy + 10, C_TRUNK);
       break;
     case '.':  // rachaduras na pedra
       if (h % 5 == 0) {
-        M5.Display.drawLine(sx + 3, sy + 11, sx + 8, sy + 7, C_WALL_D);
-        M5.Display.drawLine(sx + 8, sy + 7, sx + 11, sy + 9, C_WALL_D);
+        gfx.drawLine(sx + 3, sy + 11, sx + 8, sy + 7, C_WALL_D);
+        gfx.drawLine(sx + 8, sy + 7, sx + 11, sy + 9, C_WALL_D);
       }
       break;
     case '+':  // caminho de terra escura com pedrinhas
-      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(44, 38, 32));
-      M5.Display.drawFastHLine(sx, sy + 15, TILE, RGB565(44, 38, 32));
-      M5.Display.fillCircle(sx + 4 + (h % 8), sy + 4 + (h >> 3) % 8, 1,
+      gfx.drawFastHLine(sx, sy, TILE, RGB565(44, 38, 32));
+      gfx.drawFastHLine(sx, sy + 15, TILE, RGB565(44, 38, 32));
+      gfx.fillCircle(sx + 4 + (h % 8), sy + 4 + (h >> 3) % 8, 1,
                             RGB565(88, 78, 66));
       if (h % 4 == 0)
-        M5.Display.fillCircle(sx + 3 + (h >> 5) % 10, sy + 10, 1,
+        gfx.fillCircle(sx + 3 + (h >> 5) % 10, sy + 10, 1,
                               RGB565(40, 34, 28));
       break;
     case '=':  // ponte de madeira apodrecida sobre o poco
-      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(72, 54, 38));
-      M5.Display.drawFastHLine(sx, sy + 3, TILE, RGB565(45, 34, 26));
-      M5.Display.drawFastHLine(sx, sy + 11, TILE, RGB565(45, 34, 26));
-      M5.Display.drawFastVLine(sx + (alt ? 5 : 11), sy, TILE,
+      gfx.fillRect(sx, sy, TILE, TILE, RGB565(72, 54, 38));
+      gfx.drawFastHLine(sx, sy + 3, TILE, RGB565(45, 34, 26));
+      gfx.drawFastHLine(sx, sy + 11, TILE, RGB565(45, 34, 26));
+      gfx.drawFastVLine(sx + (alt ? 5 : 11), sy, TILE,
                                RGB565(52, 40, 30));
-      M5.Display.drawPixel(sx + 2 + (h % 11), sy + 7, RGB565(30, 38, 28));
+      gfx.drawPixel(sx + 2 + (h % 11), sy + 7, RGB565(30, 38, 28));
       break;
     case '~': {  // agua negra, reflexo frio e lento
       int ph = (millis() / 420 + tx + ty) % 2;
-      M5.Display.drawFastHLine(sx + 2 + ph * 3, sy + 5, 6, C_WATER2);
-      M5.Display.drawFastHLine(sx + 7 - ph * 3, sy + 11, 6, C_WATER2);
+      gfx.drawFastHLine(sx + 2 + ph * 3, sy + 5, 6, C_WATER2);
+      gfx.drawFastHLine(sx + 7 - ph * 3, sy + 11, 6, C_WATER2);
       if (h % 6 == 0)
-        M5.Display.drawPixel(sx + 4 + (h >> 3) % 8, sy + 8,
+        gfx.drawPixel(sx + 4 + (h >> 3) % 8, sy + 8,
                              RGB565(70, 96, 102));
       break;
     }
     case '#': case 'f':  // parede de pedra (a falsa parece igual: segredo!)
-      M5.Display.fillRect(sx, sy, TILE, TILE, C_WALL_D);
-      M5.Display.fillRect(sx, sy, TILE, 11, C_WALL);
-      M5.Display.drawFastHLine(sx, sy + 5, TILE, C_WALL_D);
-      M5.Display.drawFastVLine(sx + (alt ? 4 : 11), sy, 5, C_WALL_D);
-      M5.Display.drawFastVLine(sx + (alt ? 11 : 4), sy + 6, 5, C_WALL_D);
-      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
-      M5.Display.drawFastHLine(sx, sy + 14, TILE, RGB565(10, 11, 12));
+      gfx.fillRect(sx, sy, TILE, TILE, C_WALL_D);
+      gfx.fillRect(sx, sy, TILE, 11, C_WALL);
+      gfx.drawFastHLine(sx, sy + 5, TILE, C_WALL_D);
+      gfx.drawFastVLine(sx + (alt ? 4 : 11), sy, 5, C_WALL_D);
+      gfx.drawFastVLine(sx + (alt ? 11 : 4), sy + 6, 5, C_WALL_D);
+      gfx.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
+      gfx.drawFastHLine(sx, sy + 14, TILE, RGB565(10, 11, 12));
       if (h % 4 == 0)  // musgo escorrendo / rachadura
-        M5.Display.drawFastVLine(sx + 2 + (h >> 3) % 11, sy + 2, 6,
+        gfx.drawFastVLine(sx + 2 + (h >> 3) % 11, sy + 2, 6,
                                  RGB565(24, 38, 29));
       if (h % 8 == 0)
-        M5.Display.drawLine(sx + 3, sy + 9, sx + 7, sy + 5, RGB565(24, 25, 28));
+        gfx.drawLine(sx + 3, sy + 9, sx + 7, sy + 5, RGB565(24, 25, 28));
       break;
     case 'A':  // arvore morta: copa negra e galhos secos
-      M5.Display.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(8, 13, 10));
-      M5.Display.fillRect(sx + 7, sy + 9, 3, 7, C_TRUNK);
-      M5.Display.drawLine(sx + 8, sy + 13, sx + 3, sy + 15, C_TRUNK);
-      M5.Display.drawLine(sx + 9, sy + 13, sx + 14, sy + 15, C_TRUNK);
-      M5.Display.fillCircle(sx + 8, sy + 7, 7, C_TREE);
-      M5.Display.fillCircle(sx + 5, sy + 5, 4, C_TREE2);
-      M5.Display.fillCircle(sx + 11, sy + 9, 4, C_TREE2);
-      M5.Display.drawLine(sx + 8, sy + 8, sx + 2, sy + 1, RGB565(30, 24, 20));
-      M5.Display.drawLine(sx + 8, sy + 7, sx + 14, sy + 2, RGB565(30, 24, 20));
-      M5.Display.drawLine(sx + 8, sy + 6, sx + 9, sy, RGB565(30, 24, 20));
-      if (h % 4 == 0) M5.Display.drawPixel(sx + 10, sy + 4, C_BLOOD);
+      gfx.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(8, 13, 10));
+      gfx.fillRect(sx + 7, sy + 9, 3, 7, C_TRUNK);
+      gfx.drawLine(sx + 8, sy + 13, sx + 3, sy + 15, C_TRUNK);
+      gfx.drawLine(sx + 9, sy + 13, sx + 14, sy + 15, C_TRUNK);
+      gfx.fillCircle(sx + 8, sy + 7, 7, C_TREE);
+      gfx.fillCircle(sx + 5, sy + 5, 4, C_TREE2);
+      gfx.fillCircle(sx + 11, sy + 9, 4, C_TREE2);
+      gfx.drawLine(sx + 8, sy + 8, sx + 2, sy + 1, RGB565(30, 24, 20));
+      gfx.drawLine(sx + 8, sy + 7, sx + 14, sy + 2, RGB565(30, 24, 20));
+      gfx.drawLine(sx + 8, sy + 6, sx + 9, sy, RGB565(30, 24, 20));
+      if (h % 4 == 0) gfx.drawPixel(sx + 10, sy + 4, C_BLOOD);
       break;
     case 't':  // tumulo de pedra gasta, com musgo e rachadura
-      M5.Display.fillEllipse(sx + 8, sy + 13, 6, 2, RGB565(10, 17, 14));
-      M5.Display.fillRoundRect(sx + 3, sy + 2, 10, 12, 4,
+      gfx.fillEllipse(sx + 8, sy + 13, 6, 2, RGB565(10, 17, 14));
+      gfx.fillRoundRect(sx + 3, sy + 2, 10, 12, 4,
                                RGB565(94, 98, 96));
-      M5.Display.fillRect(sx + 10, sy + 3, 3, 10, RGB565(66, 70, 68));
-      M5.Display.drawFastVLine(sx + 8, sy + 5, 6, C_WALL_D);
-      M5.Display.drawFastHLine(sx + 6, sy + 7, 5, C_WALL_D);
-      M5.Display.drawLine(sx + 4, sy + 12, sx + 7, sy + 9, RGB565(52, 56, 54));
-      M5.Display.drawFastHLine(sx + 3, sy + 13, 5, RGB565(24, 38, 29));
+      gfx.fillRect(sx + 10, sy + 3, 3, 10, RGB565(66, 70, 68));
+      gfx.drawFastVLine(sx + 8, sy + 5, 6, C_WALL_D);
+      gfx.drawFastHLine(sx + 6, sy + 7, 5, C_WALL_D);
+      gfx.drawLine(sx + 4, sy + 12, sx + 7, sy + 9, RGB565(52, 56, 54));
+      gfx.drawFastHLine(sx + 3, sy + 13, 5, RGB565(24, 38, 29));
       break;
     case 'B':  // estante escura da biblioteca
-      M5.Display.fillRect(sx + 1, sy + 1, 14, 14, RGB565(48, 36, 28));
-      M5.Display.drawFastHLine(sx + 1, sy + 8, 14, RGB565(28, 21, 17));
+      gfx.fillRect(sx + 1, sy + 1, 14, 14, RGB565(48, 36, 28));
+      gfx.drawFastHLine(sx + 1, sy + 8, 14, RGB565(28, 21, 17));
       for (int i = 0; i < 4; i++) {
         static const uint16_t bookCol[4] = {
           RGB565(96, 34, 34), RGB565(38, 58, 72),
           RGB565(42, 78, 54), RGB565(128, 98, 52)};
-        M5.Display.fillRect(sx + 3 + i * 3, sy + 3, 2, 5, bookCol[(h + i) % 4]);
-        M5.Display.fillRect(sx + 3 + i * 3, sy + 9, 2, 5,
+        gfx.fillRect(sx + 3 + i * 3, sy + 3, 2, 5, bookCol[(h + i) % 4]);
+        gfx.fillRect(sx + 3 + i * 3, sy + 9, 2, 5,
                             bookCol[(h + i + 2) % 4]);
       }
       break;
     case 'C': {  // vela: halo ambar e o unico calor do cenario
       int fl = (millis() / 130 + tx * 3 + ty) % 2;
-      M5.Display.fillEllipse(sx + 8, sy + 9, 7 + fl, 5, RGB565(52, 38, 18));
-      M5.Display.fillEllipse(sx + 8, sy + 9, 4, 3, RGB565(84, 58, 24));
-      M5.Display.fillRect(sx + 6, sy + 7, 4, 6, C_BONE);
-      M5.Display.fillRect(sx + 9, sy + 8, 1, 5, C_BONE_D);
-      M5.Display.fillTriangle(sx + 6, sy + 7, sx + 10, sy + 7,
+      gfx.fillEllipse(sx + 8, sy + 9, 7 + fl, 5, RGB565(52, 38, 18));
+      gfx.fillEllipse(sx + 8, sy + 9, 4, 3, RGB565(84, 58, 24));
+      gfx.fillRect(sx + 6, sy + 7, 4, 6, C_BONE);
+      gfx.fillRect(sx + 9, sy + 8, 1, 5, C_BONE_D);
+      gfx.fillTriangle(sx + 6, sy + 7, sx + 10, sy + 7,
                               sx + 8, sy + 1 - fl, C_FLAME2);
-      M5.Display.fillCircle(sx + 8, sy + 5, 1, C_BONE);
+      gfx.fillCircle(sx + 8, sy + 5, 1, C_BONE);
       break;
     }
     case 'P':  // pilar de pedra rachado
-      M5.Display.fillEllipse(sx + 8, sy + 14, 6, 2, C_WALL_D);
-      M5.Display.fillRect(sx + 4, sy + 2, 8, 12, RGB565(72, 76, 74));
-      M5.Display.fillRect(sx + 9, sy + 2, 3, 12, RGB565(48, 51, 50));
-      M5.Display.fillRect(sx + 3, sy + 1, 10, 3, C_BONE_D);
-      M5.Display.fillRect(sx + 3, sy + 12, 10, 3, C_BONE_D);
-      M5.Display.drawLine(sx + 6, sy + 5, sx + 8, sy + 9, RGB565(40, 43, 42));
+      gfx.fillEllipse(sx + 8, sy + 14, 6, 2, C_WALL_D);
+      gfx.fillRect(sx + 4, sy + 2, 8, 12, RGB565(72, 76, 74));
+      gfx.fillRect(sx + 9, sy + 2, 3, 12, RGB565(48, 51, 50));
+      gfx.fillRect(sx + 3, sy + 1, 10, 3, C_BONE_D);
+      gfx.fillRect(sx + 3, sy + 12, 10, 3, C_BONE_D);
+      gfx.drawLine(sx + 6, sy + 5, sx + 8, sy + 9, RGB565(40, 43, 42));
       break;
     case '^':  // espinhos de osso
-      M5.Display.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(12, 13, 14));
+      gfx.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(12, 13, 14));
       for (int i = 0; i < 3; i++)
-        M5.Display.fillTriangle(sx + 1 + i * 5, sy + 14, sx + 6 + i * 5,
+        gfx.fillTriangle(sx + 1 + i * 5, sy + 14, sx + 6 + i * 5,
                                 sy + 14, sx + 3 + i * 5, sy + 4, C_BONE_D);
       break;
     case 'o':  // arco aberto de pedra
-      M5.Display.fillRect(sx, sy, 3, TILE, C_WALL);
-      M5.Display.fillRect(sx + 13, sy, 3, TILE, C_WALL);
-      M5.Display.fillRect(sx, sy, TILE, 3, C_WALL);
-      M5.Display.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
-      M5.Display.drawFastVLine(sx + 2, sy + 4, 8, RGB565(24, 38, 29));
+      gfx.fillRect(sx, sy, 3, TILE, C_WALL);
+      gfx.fillRect(sx + 13, sy, 3, TILE, C_WALL);
+      gfx.fillRect(sx, sy, TILE, 3, C_WALL);
+      gfx.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
+      gfx.drawFastVLine(sx + 2, sy + 4, 8, RGB565(24, 38, 29));
       break;
     case 'D': case 'E': {  // portas trancadas (abrem com a chave)
       bool open = !tileSolid(c);
-      M5.Display.fillRect(sx, sy, TILE, TILE, C_WALL_D);
+      gfx.fillRect(sx, sy, TILE, TILE, C_WALL_D);
       if (open) {
-        M5.Display.fillRect(sx + 3, sy, 10, TILE, C_FLOOR2);
+        gfx.fillRect(sx + 3, sy, 10, TILE, C_FLOOR2);
       } else {
-        M5.Display.fillRect(sx + 2, sy + 1, 12, 15, RGB565(34, 35, 37));
-        M5.Display.drawFastVLine(sx + 5, sy + 1, 15, RGB565(20, 21, 23));
-        M5.Display.drawFastVLine(sx + 11, sy + 1, 15, RGB565(20, 21, 23));
-        M5.Display.drawRect(sx + 2, sy + 1, 12, 15,
+        gfx.fillRect(sx + 2, sy + 1, 12, 15, RGB565(34, 35, 37));
+        gfx.drawFastVLine(sx + 5, sy + 1, 15, RGB565(20, 21, 23));
+        gfx.drawFastVLine(sx + 11, sy + 1, 15, RGB565(20, 21, 23));
+        gfx.drawRect(sx + 2, sy + 1, 12, 15,
                             c == 'D' ? C_BONE_D : C_GOLD);
-        M5.Display.fillCircle(sx + 8, sy + 8, 2, C_BLOOD);
-        M5.Display.drawFastVLine(sx + 8, sy + 9, 3, C_BLOOD);
+        gfx.fillCircle(sx + 8, sy + 8, 2, C_BLOOD);
+        gfx.drawFastVLine(sx + 8, sy + 9, 3, C_BLOOD);
       }
       break;
     }
     case '@':  // altar do trono
-      M5.Display.fillRect(sx, sy, TILE, TILE, RGB565(29, 29, 31));
-      M5.Display.drawRect(sx, sy, TILE, TILE, C_GOLD);
-      M5.Display.fillEllipse(sx + 8, sy + 9, 6, 5, RGB565(42, 34, 20));
-      M5.Display.fillEllipse(sx + 8, sy + 8, 4, 5, C_FLAME);
-      M5.Display.fillEllipse(sx + 8, sy + 10, 2, 3, C_BONE);
+      gfx.fillRect(sx, sy, TILE, TILE, RGB565(29, 29, 31));
+      gfx.drawRect(sx, sy, TILE, TILE, C_GOLD);
+      gfx.fillEllipse(sx + 8, sy + 9, 6, 5, RGB565(42, 34, 20));
+      gfx.fillEllipse(sx + 8, sy + 8, 4, 5, C_FLAME);
+      gfx.fillEllipse(sx + 8, sy + 10, 2, 3, C_BONE);
       break;
   }
 }
@@ -1198,34 +1415,34 @@ static void drawTile(int tx, int ty, int sx, int sy) {
 // tela, mas o centro (onde a Vela anda) continua legivel.
 static void drawAtmosphere() {
   const uint16_t ink = RGB565(3, 4, 4);
-  M5.Display.fillRect(0, 0, SCR_W, 3, ink);
-  M5.Display.fillRect(0, SCR_H - 3, SCR_W, 3, ink);
-  M5.Display.fillRect(0, 0, 3, SCR_H, ink);
-  M5.Display.fillRect(SCR_W - 3, 0, 3, SCR_H, ink);
-  M5.Display.fillTriangle(0, 0, 26, 0, 0, 18, ink);
-  M5.Display.fillTriangle(SCR_W, 0, SCR_W - 26, 0, SCR_W, 18, ink);
-  M5.Display.fillTriangle(0, SCR_H, 26, SCR_H, 0, SCR_H - 18, ink);
-  M5.Display.fillTriangle(SCR_W, SCR_H, SCR_W - 26, SCR_H,
+  gfx.fillRect(0, 0, SCR_W, 3, ink);
+  gfx.fillRect(0, SCR_H - 3, SCR_W, 3, ink);
+  gfx.fillRect(0, 0, 3, SCR_H, ink);
+  gfx.fillRect(SCR_W - 3, 0, 3, SCR_H, ink);
+  gfx.fillTriangle(0, 0, 26, 0, 0, 18, ink);
+  gfx.fillTriangle(SCR_W, 0, SCR_W - 26, 0, SCR_W, 18, ink);
+  gfx.fillTriangle(0, SCR_H, 26, SCR_H, 0, SCR_H - 18, ink);
+  gfx.fillTriangle(SCR_W, SCR_H, SCR_W - 26, SCR_H,
                           SCR_W, SCR_H - 18, ink);
   // pontilhado de escuridao avancando das bordas (dither barato)
   for (int x = 0; x < SCR_W; x += 2) {
     if ((x / 2) % 2 == 0) {
-      M5.Display.drawPixel(x, 4, ink);
-      M5.Display.drawPixel(x + 1, SCR_H - 5, ink);
+      gfx.drawPixel(x, 4, ink);
+      gfx.drawPixel(x + 1, SCR_H - 5, ink);
     }
     if ((x / 2) % 3 == 0) {
-      M5.Display.drawPixel(x, 6, ink);
-      M5.Display.drawPixel(x + 1, SCR_H - 7, ink);
+      gfx.drawPixel(x, 6, ink);
+      gfx.drawPixel(x + 1, SCR_H - 7, ink);
     }
   }
   for (int y = 0; y < SCR_H; y += 2) {
     if ((y / 2) % 2 == 0) {
-      M5.Display.drawPixel(4, y, ink);
-      M5.Display.drawPixel(SCR_W - 5, y + 1, ink);
+      gfx.drawPixel(4, y, ink);
+      gfx.drawPixel(SCR_W - 5, y + 1, ink);
     }
     if ((y / 2) % 3 == 0) {
-      M5.Display.drawPixel(6, y, ink);
-      M5.Display.drawPixel(SCR_W - 7, y + 1, ink);
+      gfx.drawPixel(6, y, ink);
+      gfx.drawPixel(SCR_W - 7, y + 1, ink);
     }
   }
   // nevoa rasteira derivando devagar junto ao chao das bordas
@@ -1233,8 +1450,8 @@ static void drawAtmosphere() {
   for (int i = 0; i < 5; i++) {
     int fx = (i * 53 + drift) % (SCR_W + 40) - 20;
     int fy = (i % 2 == 0) ? SCR_H - 10 - (i * 3) % 8 : 8 + (i * 5) % 8;
-    M5.Display.fillEllipse(fx, fy, 14, 2, RGB565(38, 42, 42));
-    M5.Display.fillEllipse(fx + 8, fy + 2, 9, 1, RGB565(30, 34, 34));
+    gfx.fillEllipse(fx, fy, 14, 2, RGB565(38, 42, 42));
+    gfx.fillEllipse(fx + 8, fy + 2, 9, 1, RGB565(30, 34, 34));
   }
 }
 
@@ -1251,30 +1468,30 @@ static void drawWorld() {
 // (x, y) = centro dos pes na tela.
 static void drawSkullHead(int x, int y, Dir dir, uint16_t bone,
                           uint16_t eyeCol, bool flameTop) {
-  M5.Display.fillEllipse(x, y, 6, 6, bone);
+  gfx.fillEllipse(x, y, 6, 6, bone);
   if (dir == DIR_DOWN) {
-    M5.Display.fillRect(x - 4, y + 4, 8, 3, bone);
+    gfx.fillRect(x - 4, y + 4, 8, 3, bone);
     for (int i = 0; i < 3; i++)
-      M5.Display.drawFastVLine(x - 2 + i * 2, y + 5, 2, C_BONE_D);
-    M5.Display.fillCircle(x - 3, y + 1, 2, C_BLACK);
-    M5.Display.fillCircle(x + 3, y + 1, 2, C_BLACK);
-    M5.Display.fillCircle(x - 3, y + 1, 1, eyeCol);
-    M5.Display.fillCircle(x + 3, y + 1, 1, eyeCol);
-    M5.Display.drawPixel(x, y + 4, C_BLACK);
+      gfx.drawFastVLine(x - 2 + i * 2, y + 5, 2, C_BONE_D);
+    gfx.fillCircle(x - 3, y + 1, 2, C_BLACK);
+    gfx.fillCircle(x + 3, y + 1, 2, C_BLACK);
+    gfx.fillCircle(x - 3, y + 1, 1, eyeCol);
+    gfx.fillCircle(x + 3, y + 1, 1, eyeCol);
+    gfx.drawPixel(x, y + 4, C_BLACK);
   } else if (dir == DIR_UP) {
-    M5.Display.drawArc(x, y, 4, 3, 200, 340, C_BONE_D);  // rachadura
-    M5.Display.drawPixel(x + 2, y - 3, C_BONE_D);
+    gfx.drawArc(x, y, 4, 3, 200, 340, C_BONE_D);  // rachadura
+    gfx.drawPixel(x + 2, y - 3, C_BONE_D);
   } else {  // perfil
     int s = (dir == DIR_RIGHT) ? 1 : -1;
-    M5.Display.fillRect(x + (s > 0 ? 0 : -4), y + 4, 5, 3, bone);
-    M5.Display.fillCircle(x + s * 3, y + 1, 2, C_BLACK);
-    M5.Display.fillCircle(x + s * 3, y + 1, 1, eyeCol);
+    gfx.fillRect(x + (s > 0 ? 0 : -4), y + 4, 5, 3, bone);
+    gfx.fillCircle(x + s * 3, y + 1, 2, C_BLACK);
+    gfx.fillCircle(x + s * 3, y + 1, 1, eyeCol);
   }
   if (flameTop) {
     int flick = (millis() / 120) % 2;
-    M5.Display.fillTriangle(x - 2, y - 6, x + 2, y - 6,
+    gfx.fillTriangle(x - 2, y - 6, x + 2, y - 6,
                             x, y - 11 - flick, C_FLAME2);
-    M5.Display.fillCircle(x, y - 7, 1, C_BONE);
+    gfx.fillCircle(x, y - 7, 1, C_BONE);
   }
 }
 
@@ -1282,22 +1499,22 @@ static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
   int bob = walking ? ((millis() / 130) % 2) : 0;
   int sway = walking ? ((millis() / 130) % 2 ? 1 : -1) : 0;
   uint16_t bone = hurt ? C_BLOOD : C_BONE;
-  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));  // sombra
+  gfx.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));  // sombra
   // manto (corpo visto de cima)
-  M5.Display.fillTriangle(x - 7 + sway, y + 1, x + 7 - sway, y + 1,
+  gfx.fillTriangle(x - 7 + sway, y + 1, x + 7 - sway, y + 1,
                           x, y - 9 - bob, C_CLOAK);
-  M5.Display.fillEllipse(x, y - 6 - bob, 6, 4, C_CLOAK);
-  M5.Display.drawLine(x - 7 + sway, y + 1, x, y - 9 - bob,
+  gfx.fillEllipse(x, y - 6 - bob, 6, 4, C_CLOAK);
+  gfx.drawLine(x - 7 + sway, y + 1, x, y - 9 - bob,
                       RGB565(62, 70, 64));  // borda do manto
-  M5.Display.drawLine(x + 7 - sway, y + 1, x, y - 9 - bob,
+  gfx.drawLine(x + 7 - sway, y + 1, x, y - 9 - bob,
                       RGB565(62, 70, 64));
   if (dir == DIR_UP)  // capuz cobre a nuca
-    M5.Display.fillEllipse(x, y - 11 - bob, 7, 5, RGB565(36, 43, 41));
+    gfx.fillEllipse(x, y - 11 - bob, 7, 5, RGB565(36, 43, 41));
   drawSkullHead(x, y - 12 - bob, dir, bone, C_EYE, true);
   if (walking) {  // pezinhos alternando
     int step = (millis() / 130) % 2;
-    M5.Display.fillRect(x - 5, y + (step ? 0 : 2), 3, 2, C_BLACK);
-    M5.Display.fillRect(x + 3, y + (step ? 2 : 0), 3, 2, C_BLACK);
+    gfx.fillRect(x - 5, y + (step ? 0 : 2), 3, 2, C_BLACK);
+    gfx.fillRect(x + 3, y + (step ? 2 : 0), 3, 2, C_BLACK);
   }
   // setinha da direcao (ajuda no controle de 2 botoes)
   int ax = x, ay = y;
@@ -1305,73 +1522,135 @@ static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
   else if (dir == DIR_UP) ay -= 22;
   else if (dir == DIR_LEFT) ax -= 11;
   else ax += 11;
-  M5.Display.fillCircle(ax, ay, 1, C_FLAME2);
+  gfx.fillCircle(ax, ay, 1, C_FLAME2);
 }
 
-static void drawGhostTop(int x, int y, bool guardian, float seed) {
+// fx: 0 normal, 1 Guardiao carregando a investida (brilho vermelho),
+//     2 atordoado (estrelinhas), 3 fantasma invocado (tom de sangue)
+static void drawGhostTop(int x, int y, bool guardian, float seed,
+                         uint8_t fx = 0) {
   int wave = (int)(sinf(millis() / 260.0f + seed) * 2.0f);
+  if (fx == 2) wave = 0;
   y += wave - 6;
-  uint16_t body = guardian ? RGB565(49, 53, 58) : C_GHOST;
+  uint16_t body = guardian ? RGB565(49, 53, 58)
+                : fx == 3 ? RGB565(122, 92, 96) : C_GHOST;
   int r = guardian ? 11 : 8;
-  M5.Display.fillEllipse(x, y + r + 4, r - 2, 2, RGB565(6, 7, 8));
-  M5.Display.fillEllipse(x, y, r, r + 1, body);
-  M5.Display.fillRect(x - r, y, r * 2, r - 2, body);
+  if (fx == 1) {  // aura da investida: o aviso para sair da frente
+    int pulse = (millis() / 70) % 2;
+    gfx.fillEllipse(x, y + 2, r + 5 + pulse, r + 6 + pulse, RGB565(70, 12, 14));
+    gfx.drawEllipse(x, y + 2, r + 7 + pulse, r + 8 + pulse, C_EYE);
+  }
+  gfx.fillEllipse(x, y + r + 4, r - 2, 2, RGB565(6, 7, 8));
+  gfx.fillEllipse(x, y, r, r + 1, body);
+  gfx.fillRect(x - r, y, r * 2, r - 2, body);
   for (int i = 0; i < 4; i++)
-    M5.Display.fillTriangle(x - r + i * (r / 2), y + r - 2,
+    gfx.fillTriangle(x - r + i * (r / 2), y + r - 2,
                             x - r + (i + 1) * (r / 2), y + r - 2,
                             x - r + i * (r / 2) + r / 4, y + r + 3, body);
-  M5.Display.fillCircle(x - r / 2, y - 1, 2, C_BLACK);
-  M5.Display.fillCircle(x + r / 2, y - 1, 2, C_BLACK);
+  gfx.fillCircle(x - r / 2, y - 1, 2, C_BLACK);
+  gfx.fillCircle(x + r / 2, y - 1, 2, C_BLACK);
   if (guardian) {
-    M5.Display.fillCircle(x - r / 2, y - 1, 1, C_EYE);
-    M5.Display.fillCircle(x + r / 2, y - 1, 1, C_EYE);
-    M5.Display.fillTriangle(x - 8, y - r - 1, x - 3, y - r - 1, x - 5, y - r - 8, C_GOLD);
-    M5.Display.fillTriangle(x - 3, y - r - 1, x + 3, y - r - 1, x,     y - r - 10, C_GOLD);
-    M5.Display.fillTriangle(x + 3, y - r - 1, x + 8, y - r - 1, x + 5, y - r - 8, C_GOLD);
+    gfx.fillCircle(x - r / 2, y - 1, 1, C_EYE);
+    gfx.fillCircle(x + r / 2, y - 1, 1, C_EYE);
+    gfx.fillTriangle(x - 8, y - r - 1, x - 3, y - r - 1, x - 5, y - r - 8, C_GOLD);
+    gfx.fillTriangle(x - 3, y - r - 1, x + 3, y - r - 1, x,     y - r - 10, C_GOLD);
+    gfx.fillTriangle(x + 3, y - r - 1, x + 8, y - r - 1, x + 5, y - r - 8, C_GOLD);
   }
-  M5.Display.fillEllipse(x, y + 4, 2, 3, C_BLACK);
+  gfx.fillEllipse(x, y + 4, 2, 3, C_BLACK);
+  if (fx == 2) {  // atordoado: estrelinhas girando
+    for (int i = 0; i < 3; i++) {
+      float a = millis() / 160.0f + i * 2.094f;
+      gfx.fillCircle(x + (int)(cosf(a) * 10), y - r - 4 + (int)(sinf(a) * 3),
+                     1, C_GOLD);
+    }
+  }
 }
 
 static void drawNpcTop(int x, int y, uint8_t idx) {
   uint16_t robe = idx == 0 ? RGB565(62, 44, 32)
                 : idx == 1 ? RGB565(34, 48, 56) : RGB565(50, 36, 30);
-  M5.Display.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));
-  M5.Display.fillTriangle(x - 7, y + 1, x + 7, y + 1, x, y - 8, robe);
-  M5.Display.fillEllipse(x, y - 5, 6, 4, robe);
+  gfx.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));
+  gfx.fillTriangle(x - 7, y + 1, x + 7, y + 1, x, y - 8, robe);
+  gfx.fillEllipse(x, y - 5, 6, 4, robe);
   drawSkullHead(x, y - 11, DIR_DOWN, C_BONE_D, C_FLAME, false);
-  if (idx == 0) M5.Display.drawArc(x, y - 12, 7, 5, 180, 360, RGB565(110, 72, 48));
+  if (idx == 0) gfx.drawArc(x, y - 12, 7, 5, 180, 360, RGB565(110, 72, 48));
   else if (idx == 1) {
-    M5.Display.fillRect(x + 5, y - 4, 7, 5, RGB565(92, 32, 32));
-    M5.Display.drawFastHLine(x + 6, y - 2, 5, C_BONE);
+    gfx.fillRect(x + 5, y - 4, 7, 5, RGB565(92, 32, 32));
+    gfx.drawFastHLine(x + 6, y - 2, 5, C_BONE);
   } else {
-    M5.Display.drawLine(x + 6, y + 1, x + 11, y - 8, C_BONE_D);
-    M5.Display.fillRect(x + 8, y - 11, 6, 4, RGB565(92, 96, 94));
+    gfx.drawLine(x + 6, y + 1, x + 11, y - 8, C_BONE_D);
+    gfx.fillRect(x + 8, y - 11, 6, 4, RGB565(92, 96, 94));
   }
 }
 
 static void drawFlameSoul(int x, int y, float seed) {
   int bob = (int)(sinf(millis() / 280.0f + seed) * 2.0f);
-  M5.Display.fillEllipse(x, y + 6, 4, 1, RGB565(6, 7, 8));
-  M5.Display.fillEllipse(x, y - 4 + bob, 4, 6, C_FLAME);
-  M5.Display.fillEllipse(x, y - 2 + bob, 2, 3, C_BONE);
+  gfx.fillEllipse(x, y + 6, 4, 1, RGB565(6, 7, 8));
+  gfx.fillEllipse(x, y - 4 + bob, 4, 6, C_FLAME);
+  gfx.fillEllipse(x, y - 2 + bob, 2, 3, C_BONE);
   if ((millis() / 300 + (int)seed) % 3 == 0)
-    M5.Display.drawPixel(x + 5, y - 9 + bob, C_FLAME);
+    gfx.drawPixel(x + 5, y - 9 + bob, C_FLAME);
 }
 
 static void drawKeyItem(int x, int y) {
   int bob = (int)(sinf(millis() / 300.0f) * 2.0f);
-  M5.Display.fillEllipse(x, y + 5, 5, 1, RGB565(6, 7, 8));
-  M5.Display.drawCircle(x - 4, y - 4 + bob, 4, C_GOLD);
-  M5.Display.drawFastHLine(x, y - 4 + bob, 9, C_GOLD);
-  M5.Display.drawFastVLine(x + 6, y - 4 + bob, 4, C_GOLD);
-  M5.Display.drawFastVLine(x + 9, y - 4 + bob, 5, C_GOLD);
+  gfx.fillEllipse(x, y + 5, 5, 1, RGB565(6, 7, 8));
+  gfx.drawCircle(x - 4, y - 4 + bob, 4, C_GOLD);
+  gfx.drawFastHLine(x, y - 4 + bob, 9, C_GOLD);
+  gfx.drawFastVLine(x + 6, y - 4 + bob, 4, C_GOLD);
+  gfx.drawFastVLine(x + 9, y - 4 + bob, 5, C_GOLD);
 }
 
 static void drawSignPost(int x, int y) {
-  M5.Display.fillRect(x - 1, y - 8, 3, 9, C_TRUNK);
-  M5.Display.fillRoundRect(x - 7, y - 15, 14, 8, 2, RGB565(72, 54, 38));
-  M5.Display.drawFastHLine(x - 5, y - 12, 10, C_BONE);
-  M5.Display.drawFastHLine(x - 5, y - 9, 7, C_BONE_D);
+  gfx.fillRect(x - 1, y - 8, 3, 9, C_TRUNK);
+  gfx.fillRoundRect(x - 7, y - 15, 14, 8, 2, RGB565(72, 54, 38));
+  gfx.drawFastHLine(x - 5, y - 12, 10, C_BONE);
+  gfx.drawFastHLine(x - 5, y - 9, 7, C_BONE_D);
+}
+
+// bau de madeira podre com ferragens (x, y = base); aberto = vazio
+static void drawChest(int x, int y, bool open) {
+  gfx.fillEllipse(x, y + 1, 8, 2, RGB565(6, 7, 8));
+  gfx.fillRect(x - 7, y - 8, 14, 9, RGB565(72, 50, 32));
+  gfx.drawFastHLine(x - 7, y - 4, 14, RGB565(44, 30, 20));
+  gfx.drawRect(x - 7, y - 8, 14, 9, RGB565(36, 25, 18));
+  if (open) {
+    gfx.fillRect(x - 7, y - 13, 14, 4, RGB565(56, 40, 26));
+    gfx.fillRect(x - 5, y - 7, 10, 2, RGB565(18, 13, 10));
+  } else {
+    gfx.fillRoundRect(x - 7, y - 12, 14, 5, 2, RGB565(86, 60, 38));
+    gfx.drawFastVLine(x - 4, y - 12, 13, C_GOLD);
+    gfx.drawFastVLine(x + 3, y - 12, 13, C_GOLD);
+    gfx.fillRect(x - 1, y - 7, 3, 3, C_GOLD);
+    if ((millis() / 400) % 4 == 0)  // brilho que chama a atencao
+      gfx.drawPixel(x + 5, y - 11, C_BONE);
+  }
+}
+
+// coracao (HUD e coracao que cai dos fantasmas)
+static void drawHeart(int x, int y, bool full) {
+  uint16_t c = full ? C_BLOOD : RGB565(40, 22, 24);
+  gfx.fillCircle(x - 2, y - 1, 2, c);
+  gfx.fillCircle(x + 2, y - 1, 2, c);
+  gfx.fillTriangle(x - 4, y, x + 4, y, x, y + 4, c);
+  if (full) gfx.drawPixel(x - 2, y - 2, RGB565(220, 120, 110));
+}
+
+// bateria no canto do HUD (le o PMIC a cada 5s, nao a cada quadro)
+static int32_t batteryPct = -1;
+static unsigned long batteryReadMs = 0;
+static void drawBattery(int x, int y) {
+  if (millis() - batteryReadMs > 5000 || batteryReadMs == 0) {
+    batteryReadMs = millis() | 1;
+    batteryPct = M5.Power.getBatteryLevel();
+  }
+  if (batteryPct < 0 || batteryPct > 100) return;  // sem leitura
+  uint16_t c = batteryPct > 50 ? C_FLAME : batteryPct > 20 ? C_GOLD : C_EYE;
+  if (batteryPct <= 10 && (millis() / 400) % 2) c = C_BLOOD;
+  gfx.drawRect(x, y, 14, 7, C_BONE_D);
+  gfx.fillRect(x + 14, y + 2, 2, 3, C_BONE_D);
+  int w = (int)(batteryPct * 12 / 100);
+  if (w > 0) gfx.fillRect(x + 1, y + 1, w, 5, c);
 }
 
 // ---------- Telas ----------
@@ -1388,48 +1667,80 @@ static void followCam() {
   clampCam();
 }
 
+static unsigned long newGameArmUntil = 0;  // confirmacao de apagar o save
+static bool hasProgress() {
+  return flamesMask || keysMask || visitedMask > 1 || unlockedZone > 0 ||
+         chestsMask;
+}
+// almas subindo sobre o cemiterio (tela de titulo animada)
+static void drawRisingSouls() {
+  for (int i = 0; i < 10; i++) {
+    unsigned long t = millis() + (unsigned long)i * 1370UL;
+    int life = (int)(t % 5200UL);
+    int y = SCR_H + 6 - life * (SCR_H + 20) / 5200;
+    int x = (i * 47 + 13) % SCR_W + (int)(sinf(t / 600.0f + i) * 6);
+    uint16_t c = i % 3 == 0 ? C_GOLD : C_FLAME;
+    gfx.fillCircle(x, y, life > 4000 ? 1 : 2, c);
+    if (life < 4000) gfx.drawPixel(x, y + 3, C_BONE_D);
+  }
+}
 static void drawMenu() {
   // fundo: o cemiterio visto de cima, camera passeando devagar
   camX = 20 + (millis() / 90) % 120;
   camY = 250;
   clampCam();
   drawWorld();
+  drawRisingSouls();
   drawVela(52, 96, DIR_RIGHT, false, false);
   drawGhostTop(204, 66, false, 1.0f);
   drawFlameSoul(168, 104, 3.0f);
   drawFlameSoul(88, 66, 5.0f);
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(3);
-  M5.Display.setTextColor(C_BLACK);
-  M5.Display.drawString("CRYPTBOUND", 121, 25);
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("CRYPTBOUND", 120, 24);
-  M5.Display.setTextSize(1);
-  M5.Display.setTextColor(C_FLAME);
-  M5.Display.drawString("Souls of the Hollow Crypt", 120, 40);
-  M5.Display.fillRoundRect(58, 48, 124, 78, 7, RGB565(6, 7, 8));
-  M5.Display.drawRoundRect(58, 48, 124, 78, 7, RGB565(58, 60, 58));
-  const char* items[6] = {"Continuar", "Novo jogo", "Capitulos",
-                          "Como jogar", "Som", "WiFi controle"};
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(3);
+  gfx.setTextColor(C_BLACK);
+  gfx.drawString("CRYPTBOUND", 121, 25);
+  gfx.setTextColor(finishedTrue ? C_GOLD : C_BONE);
+  gfx.drawString("CRYPTBOUND", 120, 24);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_FLAME);
+  gfx.drawString("Souls of the Hollow Crypt", 120, 40);
+  gfx.fillRoundRect(58, 48, 124, 78, 7, RGB565(6, 7, 8));
+  gfx.drawRoundRect(58, 48, 124, 78, 7, RGB565(58, 60, 58));
+  static const char* VOL_NAMES[4] = {"mudo", "baixo", "medio", "alto"};
   for (int i = 0; i < 6; i++) {
     int y = 56 + i * 12;
     bool sel = (menuSel == i);
-    if (sel) M5.Display.fillRoundRect(64, y - 6, 112, 12, 4, RGB565(62, 17, 21));
-    M5.Display.setTextColor(sel ? C_BONE : C_MUTED);
+    if (sel) gfx.fillRoundRect(64, y - 6, 112, 12, 4, RGB565(62, 17, 21));
+    gfx.setTextColor(sel ? C_BONE : C_MUTED);
     char buf[28];
-    if (i == 4) snprintf(buf, sizeof(buf), "Som: %s", soundOn ? "ON" : "OFF");
-    else if (i == 5) snprintf(buf, sizeof(buf), "WiFi controle: %s", wifiOn ? "ON" : "OFF");
-    else snprintf(buf, sizeof(buf), "%s", items[i]);
-    M5.Display.drawString(buf, 120, y);
+    switch (i) {
+      case 0:
+        if (hasProgress())
+          snprintf(buf, sizeof(buf), "Continuar  %d/%d", flamesTotal(), TOTAL_FLAMES);
+        else snprintf(buf, sizeof(buf), "Comecar");
+        break;
+      case 1:
+        if (millis() < newGameArmUntil) {
+          gfx.setTextColor(C_EYE);
+          snprintf(buf, sizeof(buf), "Apagar save? A");
+        } else snprintf(buf, sizeof(buf), "Novo jogo");
+        break;
+      case 2: snprintf(buf, sizeof(buf), "Capitulos"); break;
+      case 3: snprintf(buf, sizeof(buf), "Como jogar"); break;
+      case 4: snprintf(buf, sizeof(buf), "Volume: %s", VOL_NAMES[volumeLvl & 3]); break;
+      default: snprintf(buf, sizeof(buf), "WiFi controle: %s", wifiOn ? "ON" : "OFF");
+    }
+    gfx.drawString(buf, 120, y);
   }
-  M5.Display.setTextColor(C_BONE);
+  gfx.fillRoundRect(SCR_W - 22, 2, 20, 11, 3, RGB565(6, 7, 8));
+  drawBattery(SCR_W - 20, 4);
+  gfx.setTextColor(C_BONE);
   if (wifiRunning)
-    M5.Display.drawString("Celular: rede CRYPTBOUND-CTRL", 120, 130);
+    gfx.drawString(vLinked ? "Celular conectado!" : "Celular: rede CRYPTBOUND-CTRL",
+                   120, 130);
   else
-    M5.Display.drawString("BtnB troca   BtnA confirma", 120, 130);
+    gfx.drawString("BtnB troca   BtnA confirma", 120, 130);
 }
-
-
 
 // ---------- Ajuda: como jogar / controle pelo celular (v0.3.1) ----------
 // Passo a passo na propria telinha: item "Como jogar" do menu e
@@ -1439,13 +1750,13 @@ static void drawHelp() {
   camY = 250;
   clampCam();
   drawWorld();
-  M5.Display.fillRoundRect(6, 4, 228, 127, 8, RGB565(6, 7, 8));
-  M5.Display.drawRoundRect(6, 4, 228, 127, 8, RGB565(58, 60, 58));
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(2);
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("COMO JOGAR", 120, 15);
-  M5.Display.setTextSize(1);
+  gfx.fillRoundRect(6, 4, 228, 127, 8, RGB565(6, 7, 8));
+  gfx.drawRoundRect(6, 4, 228, 127, 8, RGB565(58, 60, 58));
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(2);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString("COMO JOGAR", 120, 15);
+  gfx.setTextSize(1);
   struct { const char* t; uint16_t c; } lines[] = {
     {"PELO CELULAR (WiFi)", C_FLAME2},
     {"1. Menu: WiFi controle ON", C_BONE},
@@ -1454,15 +1765,15 @@ static void drawHelp() {
     {"3. O portal abre sozinho;", C_BONE},
     {"se nao abrir: 192.168.4.1", C_BONE},
     {"Direcional anda (8 direcoes)", C_MUTED},
-    {"A interage/ataca   B anda", C_MUTED},
-    {"START abre o mapa", C_MUTED},
+    {"A age (segure: carrega)  B anda", C_MUTED},
+    {"START abre o mapa e o diario", C_MUTED},
     {"SEM CELULAR: B gira/anda", C_FLAME},
-    {"A interage/ataca   A+B mapa", C_FLAME},
+    {"A age/ataca (mira sozinho) A+B mapa", C_FLAME},
     {"BtnA volta ao menu", C_BONE_D},
   };
   for (int i = 0; i < 12; i++) {
-    M5.Display.setTextColor(lines[i].c);
-    M5.Display.drawString(lines[i].t, 120, 30 + i * 8 + (i > 0 ? 2 : 0));
+    gfx.setTextColor(lines[i].c);
+    gfx.drawString(lines[i].t, 120, 30 + i * 8 + (i > 0 ? 2 : 0));
   }
 }
 
@@ -1477,7 +1788,13 @@ static const char* LOADING_TIPS[] = {
   "Dica: o Guardiao teme chamas acesas (8+ almas)",
   "Dica: no celular, o direcional anda em diagonais",
   "Dica: placas contam a historia da cripta",
+  "Dica: segure e solte BtnA: explosao!",
+  "Dica: velas acesas marcam onde voce renasce",
+  "Dica: ha 3 baus escondidos pela cripta",
+  "Dica: no mapa, BtnB abre o Diario",
+  "Dica: 14 almas revelam o final verdadeiro",
 };
+static const int N_TIPS = sizeof(LOADING_TIPS) / sizeof(LOADING_TIPS[0]);
 static uint16_t lerpCol(uint16_t a, uint16_t b, float t) {
   if (t < 0) t = 0;
   if (t > 1) t = 1;
@@ -1527,15 +1844,15 @@ static void updateLoading() {
 }
 static void drawCandleLit(int x, int y, bool lit) {
   if (lit) {
-    M5.Display.fillEllipse(x, y - 8, 10, 7, RGB565(38, 28, 14));
-    M5.Display.fillEllipse(x, y - 8, 6, 4, RGB565(64, 44, 18));
+    gfx.fillEllipse(x, y - 8, 10, 7, RGB565(38, 28, 14));
+    gfx.fillEllipse(x, y - 8, 6, 4, RGB565(64, 44, 18));
   }
-  M5.Display.fillRect(x - 3, y - 4, 7, 12, lit ? C_BONE : C_BONE_D);
+  gfx.fillRect(x - 3, y - 4, 7, 12, lit ? C_BONE : C_BONE_D);
   if (lit) {
     int flick = (millis() / 110 + x) % 2;
-    M5.Display.fillTriangle(x - 3, y - 4, x + 3, y - 4, x, y - 13 - flick,
+    gfx.fillTriangle(x - 3, y - 4, x + 3, y - 4, x, y - 13 - flick,
                             C_FLAME2);
-    M5.Display.fillCircle(x, y - 7, 1, C_BONE);
+    gfx.fillCircle(x, y - 7, 1, C_BONE);
   }
 }
 static void drawLoading() {
@@ -1543,42 +1860,42 @@ static void drawLoading() {
   unsigned long elapsed = millis() - loadingStartMs;
   float p = (float)elapsed / (float)dur;
   if (p > 1) p = 1;
-  M5.Display.fillScreen(RGB565(3, 4, 4));
+  gfx.fillScreen(RGB565(3, 4, 4));
   // almas vagando no escuro
   for (int i = 0; i < 14; i++) {
     int sx = (i * 61 + (int)(elapsed / 90) * (1 + i % 3)) % SCR_W;
     int sy = 8 + (i * 37) % 92 + (int)(sinf(elapsed / 700.0f + i) * 3);
-    M5.Display.fillCircle(sx, sy, 1, i % 3 ? C_FLAME : C_GOLD);
+    gfx.fillCircle(sx, sy, 1, i % 3 ? C_FLAME : C_GOLD);
   }
-  M5.Display.fillEllipse(60, 132, 70, 6, RGB565(30, 34, 34));   // nevoa
-  M5.Display.fillEllipse(186, 130, 64, 5, RGB565(38, 42, 42));
-  M5.Display.setTextDatum(middle_center);
+  gfx.fillEllipse(60, 132, 70, 6, RGB565(30, 34, 34));   // nevoa
+  gfx.fillEllipse(186, 130, 64, 5, RGB565(38, 42, 42));
+  gfx.setTextDatum(middle_center);
   if (loadingBoot) {
     // caveira surgindo do escuro; olhos abrem primeiro
     float boneT = (elapsed - 700) / 1900.0f;
     uint16_t bone = lerpCol(RGB565(10, 11, 11), C_BONE, boneT);
     int cx = 120, cy = 36;
-    M5.Display.fillEllipse(cx, cy, 19, 18, bone);
-    M5.Display.fillRect(cx - 11, cy + 13, 22, 9, bone);
+    gfx.fillEllipse(cx, cy, 19, 18, bone);
+    gfx.fillRect(cx - 11, cy + 13, 22, 9, bone);
     for (int i = 0; i < 4; i++)
-      M5.Display.drawFastVLine(cx - 7 + i * 5, cy + 15, 6, C_BONE_D);
+      gfx.drawFastVLine(cx - 7 + i * 5, cy + 15, 6, C_BONE_D);
     float eyeT = elapsed / 1200.0f; if (eyeT > 1) eyeT = 1;
     int eyeH = 1 + (int)(eyeT * 5);
     for (int e = -1; e <= 1; e += 2) {
-      M5.Display.fillEllipse(cx + e * 8, cy + 2, 5, eyeH, C_BLACK);
+      gfx.fillEllipse(cx + e * 8, cy + 2, 5, eyeH, C_BLACK);
       if (elapsed > 350) {
-        M5.Display.fillCircle(cx + e * 8, cy + 2, 2, C_EYE);
-        M5.Display.fillCircle(cx + e * 8, cy + 2, 4, RGB565(70, 14, 14));
-        M5.Display.fillCircle(cx + e * 8, cy + 2, 2, C_EYE);
+        gfx.fillCircle(cx + e * 8, cy + 2, 2, C_EYE);
+        gfx.fillCircle(cx + e * 8, cy + 2, 4, RGB565(70, 14, 14));
+        gfx.fillCircle(cx + e * 8, cy + 2, 2, C_EYE);
       }
     }
-    M5.Display.fillTriangle(cx - 3, cy + 8, cx + 3, cy + 8, cx, cy + 13,
+    gfx.fillTriangle(cx - 3, cy + 8, cx + 3, cy + 8, cx, cy + 13,
                             C_BLACK);
     if (elapsed > 2600) {  // chama da Vela acende
       int flick = (millis() / 110) % 2;
-      M5.Display.fillTriangle(cx - 5, cy - 18, cx + 5, cy - 18,
+      gfx.fillTriangle(cx - 5, cy - 18, cx + 5, cy - 18,
                               cx, cy - 30 - flick, C_FLAME2);
-      M5.Display.fillCircle(cx, cy - 21, 2, C_BONE);
+      gfx.fillCircle(cx, cy - 21, 2, C_BONE);
     }
     // titulo surgindo letra a letra
     int letters = elapsed < 1400 ? 0 : (int)((elapsed - 1400) / 220) + 1;
@@ -1586,27 +1903,29 @@ static void drawLoading() {
     char title[11];
     strncpy(title, "CRYPTBOUND", letters);
     title[letters] = 0;
-    M5.Display.setTextSize(3);
-    M5.Display.setTextColor(C_BLACK);
-    M5.Display.drawString(title, 121, 71);
-    M5.Display.setTextColor(lerpCol(C_BONE_D, C_BONE, boneT));
-    M5.Display.drawString(title, 120, 70);
-    M5.Display.setTextSize(1);
+    gfx.setTextSize(3);
+    gfx.setTextColor(C_BLACK);
+    gfx.drawString(title, 121, 71);
+    gfx.setTextColor(lerpCol(C_BONE_D, C_BONE, boneT));
+    gfx.drawString(title, 120, 70);
+    gfx.setTextSize(1);
     if (elapsed > 3400) {
-      M5.Display.setTextColor(C_FLAME);
-      M5.Display.drawString("Souls of the Hollow Crypt", 120, 86);
+      gfx.setTextColor(C_FLAME);
+      gfx.drawString("Souls of the Hollow Crypt", 120, 86);
     }
     drawCandleLit(26, 92, p > 0.35f);
     drawCandleLit(214, 92, p > 0.55f);
     drawCandleLit(48, 100, p > 0.72f);
     drawCandleLit(192, 100, p > 0.86f);
   } else {
-    M5.Display.setTextSize(2);
-    M5.Display.setTextColor(C_BONE);
-    M5.Display.drawString(loadingTitle, 120, 44);
-    M5.Display.setTextSize(1);
-    M5.Display.setTextColor(C_FLAME);
-    M5.Display.drawString("a cripta se abre...", 120, 64);
+    // titulos longos (capitulos 2 e 3) nao cabem no tamanho 2
+    gfx.setTextSize(2);
+    if (gfx.textWidth(loadingTitle) > 228) gfx.setTextSize(1);
+    gfx.setTextColor(C_BONE);
+    gfx.drawString(loadingTitle, 120, 44);
+    gfx.setTextSize(1);
+    gfx.setTextColor(C_FLAME);
+    gfx.drawString("a cripta se abre...", 120, 64);
     drawCandleLit(36, 92, p > 0.3f);
     drawCandleLit(204, 92, p > 0.6f);
   }
@@ -1615,71 +1934,71 @@ static void drawLoading() {
     "abrindo os olhos...", "carregando o mundo...",
     "contando as almas...", "afinando a trilha...",
     "subindo o Wi-Fi do controle..."};
-  M5.Display.setTextSize(1);
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextColor(C_MUTED);
-  M5.Display.drawString(loadingBoot ? STAGES[loadingStage]
+  gfx.setTextSize(1);
+  gfx.setTextDatum(middle_center);
+  gfx.setTextColor(C_MUTED);
+  gfx.drawString(loadingBoot ? STAGES[loadingStage]
                                     : "preparando a cripta...", 120, 100);
   // barra elegante + Vela andando sobre ela
-  M5.Display.fillRoundRect(24, 108, 192, 7, 3, RGB565(16, 18, 18));
-  M5.Display.drawRoundRect(24, 108, 192, 7, 3, RGB565(58, 60, 58));
+  gfx.fillRoundRect(24, 108, 192, 7, 3, RGB565(16, 18, 18));
+  gfx.drawRoundRect(24, 108, 192, 7, 3, RGB565(58, 60, 58));
   int fillW = (int)(188 * p);
   if (fillW > 0)
-    M5.Display.fillRoundRect(26, 110, fillW, 3, 2, C_FLAME2);
+    gfx.fillRoundRect(26, 110, fillW, 3, 2, C_FLAME2);
   drawVela(28 + (int)(184 * p), 107, DIR_RIGHT, true, false);
   char pct[8];
   snprintf(pct, sizeof(pct), "%d%%", (int)(p * 100));
-  M5.Display.setTextDatum(middle_right);
-  M5.Display.setTextColor(C_GOLD);
-  M5.Display.drawString(pct, 216, 100);
-  M5.Display.setTextDatum(middle_center);
+  gfx.setTextDatum(middle_right);
+  gfx.setTextColor(C_GOLD);
+  gfx.drawString(pct, 216, 100);
+  gfx.setTextDatum(middle_center);
   // dica rotativa / como pular
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextColor(C_BONE_D);
+  gfx.setTextDatum(middle_center);
+  gfx.setTextColor(C_BONE_D);
   if (loadingBoot && elapsed > 2600 && (elapsed / 2400) % 2 == 1)
-    M5.Display.drawString("BtnA pula o loading", 120, 121);
+    gfx.drawString("BtnA pula o loading", 120, 121);
   else
-    M5.Display.drawString(
-        LOADING_TIPS[(elapsed / 2400) % 5], 120, 121);
+    gfx.drawString(
+        LOADING_TIPS[(loadingStartMs / 977 + elapsed / 2400) % N_TIPS], 120, 121);
 }
 
 static void drawChapters() {
   camX = 20; camY = 250; clampCam();
   drawWorld();
-  M5.Display.fillRoundRect(16, 12, 208, 104, 8, RGB565(6, 7, 8));
-  M5.Display.drawRoundRect(16, 12, 208, 104, 8, RGB565(58, 60, 58));
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(2);
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("Capitulos", 120, 28);
-  M5.Display.setTextSize(1);
+  gfx.fillRoundRect(16, 12, 208, 104, 8, RGB565(6, 7, 8));
+  gfx.drawRoundRect(16, 12, 208, 104, 8, RGB565(58, 60, 58));
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(2);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString("Capitulos", 120, 28);
+  gfx.setTextSize(1);
   for (int i = 0; i < N_ZONES; i++) {
     int y = 56 + i * 22;
     bool sel = (chapterSel == i);
     bool locked = i > unlockedZone;
-    if (sel) M5.Display.fillRoundRect(24, y - 9, 192, 18, 5, RGB565(62, 17, 21));
-    M5.Display.setTextColor(locked ? RGB565(82, 82, 78) : (sel ? C_BONE : C_MUTED));
+    if (sel) gfx.fillRoundRect(24, y - 9, 192, 18, 5, RGB565(62, 17, 21));
+    gfx.setTextColor(locked ? RGB565(82, 82, 78) : (sel ? C_BONE : C_MUTED));
     char buf[52];
     snprintf(buf, sizeof(buf), "%s%s", ZONE_TITLE[i], locked ? " [trancado]" : "");
-    M5.Display.drawString(buf, 120, y);
+    gfx.drawString(buf, 120, y);
   }
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("BtnB troca   BtnA joga", 120, 128);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString("BtnB troca   BtnA joga", 120, 128);
 }
 
 static void drawDialogBox(const char* title, const char* line, uint16_t accent) {
-  M5.Display.fillRoundRect(12, 94, 216, 36, 6, RGB565(6, 7, 8));
-  M5.Display.drawRoundRect(12, 94, 216, 36, 6, accent);
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(1);
+  gfx.fillRoundRect(12, 94, 216, 36, 6, RGB565(6, 7, 8));
+  gfx.drawRoundRect(12, 94, 216, 36, 6, accent);
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(1);
   if (title) {
-    M5.Display.setTextColor(C_GOLD);
-    M5.Display.drawString(title, 120, 102);
+    gfx.setTextColor(C_GOLD);
+    gfx.drawString(title, 120, 102);
   }
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString(line, 120, title ? 114 : 108);
-  M5.Display.setTextColor(C_MUTED);
-  M5.Display.drawString("BtnA >", 216, 124);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString(line, 120, title ? 114 : 108);
+  gfx.setTextColor(C_MUTED);
+  gfx.drawString("BtnA >", 216, 124);
 }
 
 static void drawCutscene() {
@@ -1692,11 +2011,23 @@ static void drawCutscene() {
   if (z == 2 && !cutIsOutro) drawGhostTop(194, 76, true, 0.0f);
   else drawGhostTop(194, 70, false, 2.0f);
   drawFlameSoul(120, 88, 1.0f);
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(1);
-  M5.Display.setTextColor(C_GOLD);
-  M5.Display.drawString(cutIsOutro ? "Final" : ZONE_TITLE[z], 120, 14);
-  const char* line = cutIsOutro ? OUTRO[cutLine] : INTRO[z][cutLine];
+  if (cutIsOutro) {  // almas voltando a dancar pela cripta
+    int n = finishedTrue ? 9 : 5;
+    for (int i = 0; i < n; i++) {
+      float a = millis() / 900.0f + i * 6.283f / n;
+      drawFlameSoul(120 + (int)(cosf(a) * 70), 58 + (int)(sinf(a) * 22),
+                    (float)i);
+    }
+  }
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_GOLD);
+  if (cutLine > 4) cutLine = 4;  // blindagem: nunca le fora das falas
+  bool trueEnd = cutIsOutro && finishedTrue;
+  gfx.drawString(cutIsOutro ? (trueEnd ? "Final verdadeiro" : "Final")
+                            : ZONE_TITLE[z], 120, 14);
+  const char* line = cutIsOutro ? (trueEnd ? OUTRO_TRUE[cutLine] : OUTRO[cutLine])
+                                : INTRO[z][cutLine];
   drawDialogBox(nullptr, line, C_FLAME);
 }
 
@@ -1714,45 +2045,138 @@ static uint16_t minimapCol(char c) {
   }
 }
 static void drawMap() {
-  M5.Display.fillScreen(RGB565(7, 8, 9));
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(1);
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString("Mapa do Mundo - Cripta", 120, 8);
+  gfx.fillScreen(RGB565(7, 8, 9));
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString("Mapa do Mundo - Cripta", 120, 8);
   const int s = 3;  // 64x40 tiles -> 192x120 px
   const int ox = (SCR_W - MAP_W * s) / 2, oy = 14;
+  // nevoa de guerra: regioes nunca visitadas ficam no escuro
+  // (regionAt por tile = 2560 consultas; barato e sem RAM extra)
   for (int ty = 0; ty < MAP_H; ty++)
-    for (int tx = 0; tx < MAP_W; tx++)
-      M5.Display.fillRect(ox + tx * s, oy + ty * s, s, s,
-                          minimapCol(tileAt(tx, ty)));
-  // chamas restantes e chaves (so onde ja explorou a regiao)
+    for (int tx = 0; tx < MAP_W; tx++) {
+      char c = tileAt(tx, ty);
+      uint16_t col = minimapCol(c);
+      if (c != '#') {
+        int8_t r = regionAt(tx * TILE + 8, ty * TILE + 8);
+        if (r >= 0 && !(visitedMask & (1u << r)))
+          col = ((tx + ty) & 1) ? RGB565(16, 17, 19) : RGB565(13, 14, 16);
+      }
+      gfx.fillRect(ox + tx * s, oy + ty * s, s, s, col);
+    }
+  // chamas restantes, baus e chaves (so onde ja explorou a regiao)
   for (int i = 0; i < TOTAL_FLAMES; i++) {
     if (flamesMask & (1u << i)) continue;
     int8_t r = regionAt(FLAMES[i].tx * TILE + 8, FLAMES[i].ty * TILE + 8);
     if (r < 0 || !(visitedMask & (1u << r))) continue;
-    M5.Display.fillCircle(ox + FLAMES[i].tx * s + 1, oy + FLAMES[i].ty * s + 1,
+    gfx.fillCircle(ox + FLAMES[i].tx * s + 1, oy + FLAMES[i].ty * s + 1,
                           1, C_FLAME);
+  }
+  for (int i = 0; i < N_CHESTS; i++) {
+    if (chestsMask & (1u << i)) continue;
+    int8_t r = regionAt(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 8);
+    if (r < 0 || !(visitedMask & (1u << r))) continue;
+    gfx.fillRect(ox + CHESTS[i].tx * s, oy + CHESTS[i].ty * s, 3, 3,
+                 RGB565(150, 100, 50));
   }
   for (int k = 0; k < 2; k++) {
     if (keysMask & (1u << k)) continue;
-    M5.Display.fillCircle(ox + KEY_TILE[k][0] * s + 1,
+    gfx.fillCircle(ox + KEY_TILE[k][0] * s + 1,
                           oy + KEY_TILE[k][1] * s + 1, 2, C_GOLD);
   }
+  if (cpX > 0)  // ponto de renascer
+    gfx.drawCircle(ox + (int)(cpX / TILE) * s + 1,
+                   oy + (int)(cpY / TILE) * s + 1, 2, C_FLAME2);
   // Vela piscando
   if ((millis() / 300) % 2 == 0)
-    M5.Display.fillCircle(ox + (int)(px / TILE) * s + 1,
+    gfx.fillCircle(ox + (int)(px / TILE) * s + 1,
                           oy + (int)(py / TILE) * s + 1, 2, C_EYE);
   char buf[64];
-  snprintf(buf, sizeof(buf), "%s - almas %d/%d - BtnA volta",
+  snprintf(buf, sizeof(buf), "%s %d/%d  A volta  B diario",
            curRegion >= 0 ? REGIONS[curRegion].name : "Cripta",
            flamesTotal(), TOTAL_FLAMES);
-  M5.Display.setTextColor(C_GOLD);
-  M5.Display.drawString(buf, 120, 130);
+  gfx.setTextColor(C_GOLD);
+  gfx.drawString(buf, 120, 130);
+}
+
+// ---------- Diario da Vela (v0.4.0): resumo, objetivo e estatisticas ----------
+static void objectiveText(const char*& l1, const char*& l2);
+static int chestsTotal();
+static void drawDiary() {
+  gfx.fillScreen(RGB565(10, 9, 8));
+  // pagina de pergaminho escuro
+  gfx.fillRoundRect(6, 4, 228, 127, 6, RGB565(30, 26, 21));
+  gfx.drawRoundRect(6, 4, 228, 127, 6, RGB565(92, 74, 46));
+  gfx.drawFastHLine(14, 22, 212, RGB565(72, 58, 38));
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_GOLD);
+  gfx.drawString("~ Diario da Vela ~", 120, 13);
+  gfx.setTextDatum(middle_left);
+  char buf[48];
+  gfx.setTextColor(C_BONE);
+  gfx.drawString(ZONE_TITLE[curZone], 14, 30);
+  snprintf(buf, sizeof(buf), "Almas %d/%d   Chaves %d/2   Baus %d/%d",
+           flamesTotal(), TOTAL_FLAMES,
+           (keysMask & 1) + ((keysMask >> 1) & 1), chestsTotal(), N_CHESTS);
+  gfx.setTextColor(C_FLAME);
+  gfx.drawString(buf, 14, 42);
+  snprintf(buf, sizeof(buf), "Vida max %d   Bota de osso: %s",
+           maxLives, hasBoot ? "sim" : "nao");
+  gfx.setTextColor(C_BONE_D);
+  gfx.drawString(buf, 14, 53);
+  uint32_t t = playSeconds;
+  snprintf(buf, sizeof(buf), "Tempo %lu:%02lu:%02lu   Mortes %u",
+           (unsigned long)(t / 3600), (unsigned long)((t / 60) % 60),
+           (unsigned long)(t % 60), (unsigned)deaths);
+  gfx.drawString(buf, 14, 64);
+  int regs = 0;
+  for (int i = 0; i < N_REGIONS; i++) if (visitedMask & (1u << i)) regs++;
+  snprintf(buf, sizeof(buf), "Regioes exploradas %d/%d", regs, N_REGIONS);
+  gfx.drawString(buf, 14, 75);
+  gfx.drawFastHLine(14, 84, 212, RGB565(72, 58, 38));
+  const char *l1, *l2;
+  objectiveText(l1, l2);
+  gfx.setTextColor(C_FLAME2);
+  gfx.drawString("Objetivo:", 14, 93);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString(l1, 14, 104);
+  gfx.drawString(l2, 14, 114);
+  gfx.setTextDatum(middle_center);
+  gfx.setTextColor(C_MUTED);
+  gfx.drawString(finishedTrue ? "* final verdadeiro *  A volta  B mapa"
+                              : "A volta ao jogo   B mapa", 120, 125);
+}
+
+static int chestsTotal() {
+  int n = 0;
+  for (int i = 0; i < N_CHESTS; i++) if (chestsMask & (1u << i)) n++;
+  return n;
+}
+static bool guardianFightOn() {
+  const Ghost& g = ghosts[GUARDIAN];
+  return g.alive && curRegion == 8;
 }
 
 static void drawPlay() {
   followCam();
+  // tremor de tela ao levar dano (so desloca a camera neste quadro)
+  float baseCX = camX, baseCY = camY;
+  if (millis() < shakeUntil) {
+    camX += (float)((int)((millis() / 33) % 3) - 1) * 2.0f;
+    camY += (float)((int)((millis() / 47) % 3) - 1) * 2.0f;
+  }
   drawWorld();
+  // vela do checkpoint: halo extra pulsando
+  if (cpCandleTx >= 0) {
+    int sx = cpCandleTx * TILE + 8 - (int)camX;
+    int sy = cpCandleTy * TILE + 5 - (int)camY;
+    if (sx > -20 && sx < SCR_W + 20 && sy > -20 && sy < SCR_H + 20) {
+      int pr = 9 + (int)((millis() / 180) % 3);
+      gfx.drawCircle(sx, sy, pr, RGB565(120, 82, 30));
+    }
+  }
   // itens no chao
   for (int i = 0; i < TOTAL_FLAMES; i++) {
     if (flamesMask & (1u << i)) continue;
@@ -1767,6 +2191,20 @@ static void drawPlay() {
     int sy = KEY_TILE[k][1] * TILE + 10 - (int)camY;
     if (sx > -16 && sx < SCR_W + 16 && sy > -16 && sy < SCR_H + 16)
       drawKeyItem(sx, sy);
+  }
+  for (int i = 0; i < N_CHESTS; i++) {
+    int sx = CHESTS[i].tx * TILE + 8 - (int)camX;
+    int sy = CHESTS[i].ty * TILE + 13 - (int)camY;
+    if (sx > -16 && sx < SCR_W + 16 && sy > -20 && sy < SCR_H + 16)
+      drawChest(sx, sy, chestsMask & (1u << i));
+  }
+  for (int i = 0; i < MAX_PICKUP; i++) {
+    if (!pickups[i].active) continue;
+    long left = (long)(pickups[i].until - millis());
+    if (left < 1500 && (millis() / 100) % 2) continue;  // pisca sumindo
+    int bob = (int)(sinf(millis() / 200.0f + i) * 2.0f);
+    drawHeart((int)pickups[i].x - (int)camX,
+              (int)pickups[i].y - (int)camY - 4 + bob, true);
   }
   for (int i = 0; i < 3; i++) {
     int sx = SIGNS[i].tx * TILE + 8 - (int)camX;
@@ -1803,38 +2241,105 @@ static void drawPlay() {
     } else {
       Ghost& g = ghosts[ents[i].idx];
       int sx = (int)g.x - (int)camX, sy = (int)g.y - (int)camY;
+      if (millis() < g.invulnUntil && (millis() / 60) % 2) continue;
+      uint8_t fx = 0;
+      if (g.guardian && g.mode == GM_WINDUP) fx = 1;
+      else if (g.guardian && g.mode == GM_STUN) fx = 2;
+      else if (ents[i].idx > GUARDIAN) fx = 3;
       if (sx > -24 && sx < SCR_W + 24 && sy > -28 && sy < SCR_H + 24)
-        drawGhostTop(sx, sy, g.guardian, (float)ents[i].idx * 2.1f);
+        drawGhostTop(sx, sy, g.guardian, (float)ents[i].idx * 2.1f, fx);
     }
   }
+  int vx = (int)px - (int)camX, vy = (int)py - (int)camY;
   // arco do ataque com a chama
   if (millis() < swingUntil) {
-    int sx = (int)px - (int)camX, sy = (int)py - (int)camY - 8;
+    int sy = vy - 8;
     int dx = facing == DIR_LEFT ? -14 : facing == DIR_RIGHT ? 14 : 0;
     int dy = facing == DIR_UP ? -14 : facing == DIR_DOWN ? 12 : 0;
-    M5.Display.fillCircle(sx + dx, sy + dy, 5, C_FLAME2);
-    M5.Display.fillCircle(sx + dx, sy + dy, 2, C_BONE);
+    gfx.fillCircle(vx + dx, sy + dy, 5, C_FLAME2);
+    gfx.fillCircle(vx + dx, sy + dy, 2, C_BONE);
+  }
+  // ataque carregado: anel juntando chama em volta da Vela
+  if (aCharging && heldA && !heldB) {
+    unsigned long held = millis() - aDownMs;
+    if (held > 220) {
+      bool full = held >= 650;
+      int r = full ? 15 : 6 + (int)((held - 220) * 9 / 430);
+      uint16_t c = full ? ((millis() / 80) % 2 ? C_FLAME2 : C_BONE) : C_FLAME2;
+      gfx.drawCircle(vx, vy - 8, r, c);
+      for (int k = 0; k < 4; k++) {
+        float a = millis() / 120.0f + k * 1.571f;
+        gfx.fillCircle(vx + (int)(cosf(a) * r), vy - 8 + (int)(sinf(a) * r),
+                       1, C_BONE);
+      }
+    }
+  }
+  // explosao da chama (ataque carregado solto)
+  if (millis() < novaUntil) {
+    int nx = (int)novaX - (int)camX, ny = (int)novaY - (int)camY - 8;
+    int r = 40 - (int)((novaUntil - millis()) * 30 / 320);
+    gfx.drawCircle(nx, ny, r, C_FLAME2);
+    gfx.drawCircle(nx, ny, r - 2, C_GOLD);
+    gfx.drawCircle(nx, ny, r - 5, RGB565(120, 70, 24));
   }
   updateParticles();
-  // HUD
-  M5.Display.fillRoundRect(2, 2, 162, 14, 4, RGB565(6, 7, 8));
-  for (int i = 0; i < lives; i++)
-    M5.Display.fillCircle(10 + i * 12, 9, 4, C_BLOOD);
-  M5.Display.setTextDatum(middle_left);
-  M5.Display.setTextSize(1);
+  camX = baseCX; camY = baseCY;
+  // flash vermelho no primeiro instante do dano
+  if (hurt && hurtUntil - millis() > 1150) {
+    gfx.drawRect(0, 0, SCR_W, SCR_H, C_BLOOD);
+    gfx.drawRect(1, 1, SCR_W - 2, SCR_H - 2, C_BLOOD);
+  }
+  // HUD: coracoes (cheios/vazios), almas, chaves, bota, bateria
+  int hudW = 8 + maxLives * 10 + 78 + (keysMask ? 16 : 0) + (hasBoot ? 10 : 0);
+  gfx.fillRoundRect(2, 2, hudW, 14, 4, RGB565(6, 7, 8));
+  for (int i = 0; i < maxLives; i++)
+    drawHeart(10 + i * 10, 8, i < lives);
+  int hx = 8 + maxLives * 10 + 2;
+  gfx.setTextDatum(middle_left);
+  gfx.setTextSize(1);
   char buf[40];
   snprintf(buf, sizeof(buf), "almas %d/%d", flamesTotal(), TOTAL_FLAMES);
-  M5.Display.setTextColor(C_FLAME);
-  M5.Display.drawString(buf, 48, 9);
-  if (keysMask) {
-    M5.Display.setTextColor(C_GOLD);
-    M5.Display.drawString(keysMask == 3 ? "chaves 2" : "chave 1", 108, 9);
+  gfx.setTextColor(C_FLAME);
+  gfx.drawString(buf, hx, 9);
+  hx += 76;
+  if (keysMask) {  // chavinhas
+    for (int k = 0; k < 2; k++) {
+      if (!(keysMask & (1u << k))) continue;
+      gfx.drawCircle(hx + 2, 7, 2, k == 0 ? C_BONE_D : C_GOLD);
+      gfx.drawFastHLine(hx + 4, 7, 4, k == 0 ? C_BONE_D : C_GOLD);
+      gfx.drawFastVLine(hx + 7, 7, 3, k == 0 ? C_BONE_D : C_GOLD);
+      hx += 8;
+    }
+  }
+  if (hasBoot) {  // bota de osso
+    gfx.fillRect(hx + 1, 4, 3, 6, C_BONE);
+    gfx.fillRect(hx + 1, 9, 6, 2, C_BONE);
+  }
+  gfx.fillRoundRect(SCR_W - 22, 2, 20, 11, 3, RGB565(6, 7, 8));
+  drawBattery(SCR_W - 20, 4);
+  // barra de vida do Guardiao na luta
+  if (guardianFightOn()) {
+    const Ghost& g = ghosts[GUARDIAN];
+    bool canHurt = flamesTotal() >= FLAMES_FOR_THRONE;
+    gfx.fillRoundRect(50, SCR_H - 14, 140, 11, 3, RGB565(6, 7, 8));
+    gfx.setTextDatum(middle_left);
+    gfx.setTextColor(C_GOLD);
+    gfx.drawString("GUARDIAO", 54, SCR_H - 8);
+    for (int i = 0; i < GUARDIAN_HP; i++) {
+      int bx = 108 + i * 26;
+      gfx.drawRect(bx, SCR_H - 12, 24, 7, C_BONE_D);
+      if (i < g.hp)
+        gfx.fillRect(bx + 1, SCR_H - 11, 22, 5, canHurt ? C_BLOOD : C_MUTED);
+    }
   }
   if (millis() < toastUntil) {
-    M5.Display.setTextDatum(middle_center);
-    M5.Display.fillRoundRect(40, 18, 160, 14, 4, RGB565(6, 7, 8));
-    M5.Display.setTextColor(C_GOLD);
-    M5.Display.drawString(toast, 120, 25);
+    gfx.setTextDatum(middle_center);
+    int tw = gfx.textWidth(toast) + 12;
+    if (tw > 232) tw = 232;
+    gfx.fillRoundRect(120 - tw / 2, 18, tw, 14, 4, RGB565(6, 7, 8));
+    gfx.drawRoundRect(120 - tw / 2, 18, tw, 14, 4, RGB565(48, 40, 26));
+    gfx.setTextColor(C_GOLD);
+    gfx.drawString(toast, 120, 25);
   }
 }
 
@@ -1842,16 +2347,16 @@ static void drawMessage(const char* title, const char* sub, uint16_t col) {
   camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
   drawWorld();
   drawVela(120, 78, DIR_DOWN, false, false);
-  M5.Display.setTextDatum(middle_center);
-  M5.Display.setTextSize(2);
-  M5.Display.setTextColor(C_BLACK);
-  M5.Display.drawString(title, 121, 31);
-  M5.Display.setTextColor(col);
-  M5.Display.drawString(title, 120, 30);
-  M5.Display.setTextSize(1);
-  M5.Display.setTextColor(C_BONE);
-  M5.Display.drawString(sub, 120, 98);
-  M5.Display.drawString("BtnA continua", 120, 118);
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(2);
+  gfx.setTextColor(C_BLACK);
+  gfx.drawString(title, 121, 31);
+  gfx.setTextColor(col);
+  gfx.drawString(title, 120, 30);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_BONE);
+  gfx.drawString(sub, 120, 98);
+  gfx.drawString("BtnA continua", 120, 118);
 }
 
 // ---------- Logica ----------
@@ -1863,11 +2368,34 @@ static void facingVec(float& dx, float& dy) {
   dx = facing == DIR_LEFT ? -1 : facing == DIR_RIGHT ? 1 : 0;
   dy = facing == DIR_UP ? -1 : facing == DIR_DOWN ? 1 : 0;
 }
+static void faceToward(float tx, float ty) {
+  float dx = tx - px, dy = ty - py;
+  if (fabsf(dx) > fabsf(dy)) facing = dx > 0 ? DIR_RIGHT : DIR_LEFT;
+  else facing = dy > 0 ? DIR_DOWN : DIR_UP;
+}
+
+static void respawn() {
+  lives = maxLives;
+  resetGhosts();
+  if (cpX > 0) {  // checkpoint: renasce na ultima vela acesa
+    px = cpX; py = cpY;
+    curZone = zoneAt(px);
+    curRegion = regionAt(px, py);
+    camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
+  } else {
+    placeAtZone(curZone);
+  }
+  hurtUntil = millis() + 1100;  // respiro ao renascer (pisca, sem dano)
+  state = ST_PLAY;
+  saveProgress();
+}
 
 static void hurtPlayer(float fromX, float fromY) {
   if (millis() < hurtUntil) return;
   lives--;
   hurtUntil = millis() + 1300;
+  shakeUntil = millis() + 260;
+  aCharging = false;
   sfxPlay(SFX_HURT);
   burst(px, py - 8, C_BLOOD, 6);
   // empurrao para longe do perigo
@@ -1878,14 +2406,137 @@ static void hurtPlayer(float fromX, float fromY) {
   if (boxFree(nx, py)) px = nx;
   if (boxFree(px, ny)) py = ny;
   if (lives <= 0) {
+    deaths++;
     state = ST_DEAD;
     stateMs = millis();
     playFanfare(SONG_FAN_DEATH);
   }
 }
 
-// BtnA: interagir se houver algo na frente; senao, atacar.
-static void interactOrAttack() {
+static void spawnHeart(float x, float y) {
+  for (int i = 0; i < MAX_PICKUP; i++) {
+    if (pickups[i].active) continue;
+    pickups[i] = {x, y, millis() + 9000, true};
+    return;
+  }
+}
+
+// Guardiao (v0.4.0): leva dano so com 8+ almas; 3 golpes; invoca
+// fantasmas ao perder vida. Fantasma comum: um golpe liberta.
+static void damageGhost(int i, bool fromNova) {
+  Ghost& g = ghosts[i];
+  if (!g.alive || millis() < g.invulnUntil) return;
+  if (g.guardian) {
+    if (flamesTotal() < FLAMES_FOR_THRONE) {
+      if (millis() - guardianMsgMs > 1500) {
+        guardianMsgMs = millis();
+        char buf[44];
+        snprintf(buf, sizeof(buf), "Imune! Precisa de %d almas (tem %d)",
+                 FLAMES_FOR_THRONE, flamesTotal());
+        showToast(buf);
+      }
+      sfxPlay(SFX_GUARDIAN_HIT);
+      burst(g.x, g.y - 8, C_GHOST, 5);
+      g.invulnUntil = millis() + 400;
+      return;
+    }
+    g.hp--;
+    g.invulnUntil = millis() + 700;
+    shakeUntil = millis() + 200;
+    sfxPlay(SFX_GUARDIAN_HIT);
+    burst(g.x, g.y - 8, C_EYE, 8);
+    // empurrao para longe da Vela e fica atordoado
+    float dx = g.x - px, dy = g.y - py;
+    float len = sqrtf(dx * dx + dy * dy);
+    if (len > 0.1f) {
+      float nx = g.x + dx / len * 18, ny = g.y + dy / len * 18;
+      if (boxFree(nx, g.y)) g.x = nx;
+      if (boxFree(g.x, ny)) g.y = ny;
+    }
+    g.mode = GM_STUN;
+    g.modeUntil = millis() + 900;
+    if (g.hp <= 0) {
+      g.alive = false;
+      burst(g.x, g.y - 8, C_GOLD, 16);
+      burst(g.x, g.y - 8, C_GHOST, 12);
+      playFanfare(SONG_FAN_BOSS);
+      showToast("O Guardiao recuou! O altar espera");
+      for (int k = GUARDIAN + 1; k < MAX_GHOST; k++) ghosts[k].alive = false;
+    } else {
+      // invoca um fantasma de sangue a cada golpe sofrido
+      int k = GUARDIAN + (GUARDIAN_HP - g.hp);
+      if (k < MAX_GHOST) {
+        Ghost& m = ghosts[k];
+        m.x = m.hx = g.x + (k % 2 ? -26 : 26);
+        m.y = m.hy = g.y + 10;
+        if (!boxFree(m.x, m.y)) { m.x = m.hx = g.x; m.y = m.hy = g.y + 20; }
+        m.alive = true; m.hp = 1; m.dir = DIR_DOWN;
+        m.invulnUntil = millis() + 500;
+        burst(m.x, m.y - 8, C_BLOOD, 8);
+      }
+      showToast(g.hp == 2 ? "O Guardiao chama os mortos!"
+                          : "Mais um golpe!");
+    }
+    return;
+  }
+  g.alive = false;
+  sfxPlay(SFX_GHOST_FREED);
+  burst(g.x, g.y - 8, C_GHOST, 10);
+  if (!fromNova) showToast("Fantasma libertado!");
+  // as vezes deixa um coracao quando a Vela esta ferida
+  if (lives < maxLives && ((millis() / 16 + i) % 3) == 0)
+    spawnHeart(g.x, g.y);
+}
+
+// alvo mais perto para a mira automatica (NPC, placa, bau, fantasma)
+static bool nearestTarget(float& tx, float& ty) {
+  float best = 26.0f * 26.0f;
+  bool found = false;
+  auto consider = [&](float x, float y) {
+    float d = dist2(px, py, x, y);
+    if (d < best) { best = d; tx = x; ty = y; found = true; }
+  };
+  for (int i = 0; i < 3; i++)
+    consider(NPCS[i].tx * TILE + 8, NPCS[i].ty * TILE + 12);
+  for (int i = 0; i < 3; i++)
+    consider(SIGNS[i].tx * TILE + 8, SIGNS[i].ty * TILE + 12);
+  for (int i = 0; i < N_CHESTS; i++)
+    if (!(chestsMask & (1u << i)))
+      consider(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 10);
+  for (int i = 0; i < MAX_GHOST; i++)
+    if (ghosts[i].alive) consider(ghosts[i].x, ghosts[i].y);
+  return found;
+}
+
+static bool npcProgressed(int i) {
+  if (i == 0) return keysMask & 1;
+  if (i == 1) return keysMask & 2;
+  return flamesTotal() >= FLAMES_FOR_THRONE;
+}
+static const char* npcLine(int i, int line) {
+  return npcProgressed(i) ? NPC_AFTER[i][line] : NPCS[i].lines[line];
+}
+
+static void openChest(int i) {
+  chestsMask |= (1u << i);
+  const ChestDef& c = CHESTS[i];
+  if (c.reward == RW_HEART) {
+    if (maxLives < MAX_LIVES) maxLives++;
+    lives = maxLives;
+  } else if (c.reward == RW_BOOT) {
+    hasBoot = true;
+  }
+  sfxPlay(SFX_CHEST);
+  burst(c.tx * TILE + 8, c.ty * TILE + 4, C_GOLD, 12);
+  showToast(c.msg);
+  saveProgress();
+}
+
+// BtnA: mira no alvo mais perto, depois interage se houver algo na
+// frente; senao, ataca. Retorna true se interagiu (sem ataque).
+static bool interactOrAttack() {
+  float tx, ty;
+  if (nearestTarget(tx, ty)) faceToward(tx, ty);
   float fx, fy;
   facingVec(fx, fy);
   float frontX = px + fx * 14, frontY = py + fy * 14;
@@ -1897,7 +2548,7 @@ static void interactOrAttack() {
       dialogKind = 0; dialogIdx = i; dialogLine = 0;
       state = ST_DIALOG;
       sfxPlay(SFX_DIALOG, (int8_t)(i * 2));
-      return;
+      return true;
     }
   }
   // placas
@@ -1907,25 +2558,44 @@ static void interactOrAttack() {
       dialogKind = 1; dialogIdx = i; dialogLine = 0;
       state = ST_DIALOG;
       sfxPlay(SFX_SIGN);
-      return;
+      return true;
     }
   }
-  // altar do trono
+  // baus
+  for (int i = 0; i < N_CHESTS; i++) {
+    if (chestsMask & (1u << i)) continue;
+    float cx = CHESTS[i].tx * TILE + 8, cy = CHESTS[i].ty * TILE + 10;
+    if (dist2(frontX, frontY, cx, cy) < 18 * 18 ||
+        dist2(px, py, cx, cy) < 16 * 16) {
+      openChest(i);
+      return true;
+    }
+  }
+  // altar do trono (com o Guardiao vivo, BtnA continua sendo ataque)
   float ax = 60 * TILE + 8, ay = 20 * TILE + 8;
-  if (dist2(px, py, ax, ay) < 30 * 30) {
-    if (flamesTotal() >= FLAMES_FOR_THRONE) {
-      finished = true;
-      saveProgress();
-      cutIsOutro = true; cutLine = 0;
-      state = ST_CUTSCENE;  // tema do final assume (desiredSong)
-    } else {
+  bool guardianNear = ghosts[GUARDIAN].alive &&
+      dist2(px, py, ghosts[GUARDIAN].x, ghosts[GUARDIAN].y) < 60 * 60;
+  if (dist2(px, py, ax, ay) < 30 * 30 && !guardianNear) {
+    if (flamesTotal() < FLAMES_FOR_THRONE) {
       char buf[44];
       snprintf(buf, sizeof(buf), "O altar pede %d almas (voce: %d)",
                FLAMES_FOR_THRONE, flamesTotal());
       showToast(buf);
       sfxPlay(SFX_ALTAR_DENIED);
+    } else if (ghosts[GUARDIAN].alive) {
+      showToast("O Guardiao protege o altar!");
+      sfxPlay(SFX_ALTAR_DENIED);
+    } else {
+      finished = true;
+      if (flamesTotal() >= TOTAL_FLAMES) finishedTrue = true;
+      saveProgress();
+      cutIsOutro = true; cutLine = 0;
+      state = ST_CUTSCENE;  // tema do final assume (desiredSong)
+      stateMs = millis();
+      if (finishedTrue) sfxPlay(SFX_BELL);  // o sino da torre
+      return true;
     }
-    return;
+    return true;
   }
   // ataque com a chama
   swingUntil = millis() + 180;
@@ -1934,20 +2604,89 @@ static void interactOrAttack() {
     if (!ghosts[i].alive) continue;
     float gx = ghosts[i].x, gy = ghosts[i].y;
     float reach = ghosts[i].guardian ? 30 : 26;
-    if (dist2(frontX, frontY - 6, gx, gy - 6) < reach * reach) {
-      if (ghosts[i].guardian && flamesTotal() < FLAMES_FOR_THRONE) {
-        showToast("O Guardiao nao apaga assim...");
-        sfxPlay(SFX_GUARDIAN_HIT);
-        burst(gx, gy - 8, C_GHOST, 5);
-      } else {
-        ghosts[i].alive = false;
-        sfxPlay(SFX_GHOST_FREED);
-        burst(gx, gy - 8, C_GHOST, 10);
-        showToast(ghosts[i].guardian ? "O Guardiao recuou!"
-                                    : "Fantasma libertado!");
-      }
+    if (dist2(frontX, frontY - 6, gx, gy - 6) < reach * reach)
+      damageGhost(i, false);
+  }
+  return false;
+}
+
+// ataque carregado: explosao de chama em volta da Vela
+static void releaseNova() {
+  novaX = px; novaY = py;
+  novaUntil = millis() + 320;
+  sfxPlay(SFX_NOVA);
+  burst(px, py - 8, C_FLAME2, 14);
+  int freed = 0;
+  for (int i = 0; i < MAX_GHOST; i++) {
+    if (!ghosts[i].alive) continue;
+    if (dist2(px, py - 6, ghosts[i].x, ghosts[i].y - 6) < 42 * 42) {
+      bool wasAlive = ghosts[i].alive && !ghosts[i].guardian;
+      damageGhost(i, true);
+      if (wasAlive && !ghosts[i].alive) freed++;
     }
   }
+  if (freed > 1) {
+    char buf[44];
+    snprintf(buf, sizeof(buf), "%d fantasmas libertados!", freed);
+    showToast(buf);
+  } else if (freed == 1) {
+    showToast("Fantasma libertado!");
+  }
+}
+
+static void updateGuardian(Ghost& g) {
+  unsigned long now = millis();
+  float d2 = dist2(px, py, g.x, g.y);
+  bool engaged = curRegion == 8 && d2 < 150 * 150;
+  float vx = 0, vy = 0;
+  switch (g.mode) {
+    case GM_FLOAT:
+      if (engaged) {  // persegue devagar
+        float len = sqrtf(d2);
+        if (len > 4) { vx = (px - g.x) / len * 0.55f; vy = (py - g.y) / len * 0.55f; }
+        if (now >= g.modeUntil && d2 < 120 * 120) {
+          g.mode = GM_WINDUP;            // carrega a investida (aviso)
+          g.modeUntil = now + 650;
+          float l = len > 0.1f ? len : 1;
+          g.dvx = (px - g.x) / l * 3.1f;
+          g.dvy = (py - g.y) / l * 3.1f;
+          sfxPlay(SFX_BOSS_WINDUP);
+        }
+      } else if (dist2(g.x, g.y, g.hx, g.hy) > 4) {  // volta ao trono
+        float len = sqrtf(dist2(g.x, g.y, g.hx, g.hy));
+        vx = (g.hx - g.x) / len * 0.55f;
+        vy = (g.hy - g.y) / len * 0.55f;
+        g.modeUntil = now + 1500;
+      }
+      break;
+    case GM_WINDUP:
+      if (now >= g.modeUntil) { g.mode = GM_DASH; g.modeUntil = now + 430; }
+      break;
+    case GM_DASH:
+      vx = g.dvx; vy = g.dvy;
+      if (now >= g.modeUntil) { g.mode = GM_STUN; g.modeUntil = now + 650; }
+      break;
+    case GM_STUN:  // cansado: a janela para golpear
+      if (now >= g.modeUntil) {
+        g.mode = GM_FLOAT;
+        g.modeUntil = now + (g.hp >= 3 ? 2400 : g.hp == 2 ? 1900 : 1400);
+      }
+      break;
+  }
+  bool hitWall = false;
+  if (boxFree(g.x + vx, g.y)) g.x += vx; else hitWall = true;
+  if (boxFree(g.x, g.y + vy)) g.y += vy; else hitWall = true;
+  // nunca sai do salao do trono
+  const float minX = 55 * TILE + 8, maxX = 62 * TILE + 8;
+  if (g.x < minX) { g.x = minX; hitWall = true; }
+  if (g.x > maxX) { g.x = maxX; hitWall = true; }
+  if (g.mode == GM_DASH && hitWall) {  // bateu na parede: tonto
+    g.mode = GM_STUN;
+    g.modeUntil = now + 1000;
+    shakeUntil = now + 160;
+    sfxPlay(SFX_GUARDIAN_HIT);
+  }
+  if (d2 < 15 * 15 && g.mode != GM_STUN) hurtPlayer(g.x, g.y);
 }
 
 static void updateGhosts() {
@@ -1955,10 +2694,13 @@ static void updateGhosts() {
   for (int i = 0; i < MAX_GHOST; i++) {
     Ghost& g = ghosts[i];
     if (!g.alive) continue;
+    if (g.guardian) { updateGuardian(g); continue; }
     float d2 = dist2(px, py, g.x, g.y);
     float vx = 0, vy = 0;
-    float speed = g.guardian ? 0.55f : 0.42f;
-    if (d2 < 62 * 62 && d2 > 4) {  // persegue devagar quando perto
+    bool summoned = i > GUARDIAN;
+    float speed = summoned ? 0.6f : 0.42f;
+    float chase = summoned ? 120.0f : 62.0f;
+    if (d2 < chase * chase && d2 > 4) {  // persegue devagar quando perto
       float len = sqrtf(d2);
       vx = (px - g.x) / len * speed;
       vy = (py - g.y) / len * speed;
@@ -1976,18 +2718,47 @@ static void updateGhosts() {
         vy = g.dir == DIR_UP ? -speed : g.dir == DIR_DOWN ? speed : 0;
       }
     }
+    // fantasmas nao se empilham: afasta do vizinho mais perto
+    for (int k = 0; k < MAX_GHOST; k++) {
+      if (k == i || !ghosts[k].alive) continue;
+      float dd = dist2(g.x, g.y, ghosts[k].x, ghosts[k].y);
+      if (dd < 12 * 12 && dd > 0.01f) {
+        float l = sqrtf(dd);
+        vx += (g.x - ghosts[k].x) / l * 0.3f;
+        vy += (g.y - ghosts[k].y) / l * 0.3f;
+      }
+    }
     if (boxFree(g.x + vx, g.y)) g.x += vx;
     else g.nextTurnMs = 0;
     if (boxFree(g.x, g.y + vy)) g.y += vy;
     else g.nextTurnMs = 0;
-    if (d2 < 13 * 13) hurtPlayer(g.x, g.y);
+    if (d2 < 13 * 13 && now >= g.invulnUntil) hurtPlayer(g.x, g.y);
   }
+}
+
+// checkpoint: chegar perto de uma vela acesa ('C') marca o renascimento
+static void checkCandles() {
+  int ptx = (int)(px / TILE), pty = (int)(py / TILE);
+  for (int ty = pty - 1; ty <= pty + 1; ty++)
+    for (int tx = ptx - 1; tx <= ptx + 1; tx++) {
+      if (tileAt(tx, ty) != 'C') continue;
+      if (tx == cpCandleTx && ty == cpCandleTy) return;
+      if (dist2(px, py, tx * TILE + 8, ty * TILE + 8) > 22 * 22) continue;
+      cpCandleTx = tx; cpCandleTy = ty;
+      cpX = px; cpY = py;
+      sfxPlay(SFX_CANDLE);
+      burst(tx * TILE + 8, ty * TILE + 2, C_FLAME2, 8);
+      showToast("Vela acesa: ponto de renascer");
+      saveProgress();
+      return;
+    }
 }
 
 static void updatePlay() {
   // mapa: START no celular ou segurar A+B
   if (inStart) { state = ST_MAP; sfxPlay(SFX_MAP); return; }
   if (heldA && heldB) {
+    aCharging = false;
     if (!bothHeldSince) bothHeldSince = millis();
     if (millis() - bothHeldSince > 550) {
       bothHeldSince = 0;
@@ -2000,7 +2771,7 @@ static void updatePlay() {
   // BtnB: toque gira 90 graus; segurar anda na direcao que olha
   if (inB) { bDownMs = millis(); bWasHeld = true; }
   if (bWasHeld && !heldB) {
-    if (millis() - bDownMs < 220) {
+    if (millis() - bDownMs < 220 && !heldA) {
       facing = (Dir)((facing + 3) % 4);  // DOWN->RIGHT->UP->LEFT (horario)
       sfxPlay(SFX_TURN);
     }
@@ -2014,17 +2785,19 @@ static void updatePlay() {
     if (mx && my) { mx *= 0.7071f; my *= 0.7071f; }
     if (fabsf(mx) > fabsf(my)) facing = mx > 0 ? DIR_RIGHT : DIR_LEFT;
     else if (my) facing = my > 0 ? DIR_DOWN : DIR_UP;
-  } else if (heldB && millis() - bDownMs >= 160) {
+  } else if (heldB && !heldA && millis() - bDownMs >= 160) {
     facingVec(mx, my);
   }
   walkingNow = (mx != 0 || my != 0);
-  if (walkingNow && millis() - lastStepSfxMs > 270) {
+  float speed = hasBoot ? BOOT_V : WALK_V;
+  if (aCharging && heldA) speed *= 0.6f;  // carregando anda devagar
+  if (walkingNow && millis() - lastStepSfxMs > (hasBoot ? 220UL : 270UL)) {
     lastStepSfxMs = millis();
     stepSfxAlt = !stepSfxAlt;
     sfxPlay(stepSfxAlt ? SFX_STEP_A : SFX_STEP_B);
   }
   if (walkingNow) {
-    float nx = px + mx * WALK_V, ny = py + my * WALK_V;
+    float nx = px + mx * speed, ny = py + my * speed;
     bool moved = false;
     if (boxFree(nx, py)) { px = nx; moved = true; }
     if (boxFree(px, ny)) { py = ny; moved = true; }
@@ -2040,12 +2813,28 @@ static void updatePlay() {
     }
   }
 
-  if (inA && !(heldB && millis() - bDownMs > 300)) interactOrAttack();
-  if (state != ST_PLAY) return;
+  // BtnA: toque ataca/interage; segurar carrega; soltar cheio explode
+  if (inA && !(heldB && millis() - bDownMs > 300)) {
+    bool talked = interactOrAttack();
+    aDownMs = millis();
+    aCharging = !talked && state == ST_PLAY;
+  }
+  if (state != ST_PLAY) { aCharging = false; return; }
+  if (aCharging) {
+    unsigned long held = millis() - aDownMs;
+    static bool chargeSfxDone = false;
+    if (held < 650) chargeSfxDone = false;
+    else if (!chargeSfxDone) { chargeSfxDone = true; sfxPlay(SFX_CHARGE); }
+    if (!heldA) {
+      aCharging = false;
+      if (held >= 650) releaseNova();
+    }
+  }
 
   // espinhos
   if (tileAt((int)(px / TILE), (int)(py / TILE)) == '^')
     hurtPlayer(px, py + 10);
+  if (state != ST_PLAY) return;
 
   // chamas das almas
   for (int i = 0; i < TOTAL_FLAMES; i++) {
@@ -2056,8 +2845,13 @@ static void updatePlay() {
       burst(fx, fy - 6, C_FLAME, 9);
       playFanfare(SONG_FAN_SOUL);
       char buf[44];
-      snprintf(buf, sizeof(buf), "Alma reacendida! %d/%d",
-               flamesTotal(), TOTAL_FLAMES);
+      int t = flamesTotal();
+      if (t == FLAMES_FOR_THRONE)
+        snprintf(buf, sizeof(buf), "%d almas! O Guardiao ja sente medo", t);
+      else if (t == TOTAL_FLAMES)
+        snprintf(buf, sizeof(buf), "Todas as %d almas! Va ao altar", t);
+      else
+        snprintf(buf, sizeof(buf), "Alma reacendida! %d/%d", t, TOTAL_FLAMES);
       showToast(buf);
       saveProgress();
     }
@@ -2075,6 +2869,19 @@ static void updatePlay() {
       saveProgress();
     }
   }
+  // coracoes deixados pelos fantasmas
+  for (int i = 0; i < MAX_PICKUP; i++) {
+    if (!pickups[i].active) continue;
+    if ((long)(millis() - pickups[i].until) > 0) { pickups[i].active = false; continue; }
+    if (dist2(px, py, pickups[i].x, pickups[i].y) < 12 * 12 && lives < maxLives) {
+      pickups[i].active = false;
+      lives++;
+      sfxPlay(SFX_HEART);
+      burst(pickups[i].x, pickups[i].y - 6, C_BLOOD, 6);
+    }
+  }
+
+  checkCandles();
 
   // porta que abre com a chave: rangido ao atravessar
   char nowTile = tileAt((int)(px / TILE), (int)(py / TILE));
@@ -2083,6 +2890,7 @@ static void updatePlay() {
   prevTileChar = nowTile;
 
   updateGhosts();
+  if (state != ST_PLAY) return;
 
   // regiao / capitulo novos
   int8_t r = regionAt(px, py);
@@ -2110,15 +2918,66 @@ static void updatePlay() {
   }
 }
 
+// objetivo atual (Diario da Vela): duas linhas curtas
+static void objectiveText(const char*& l1, const char*& l2) {
+  int t = flamesTotal();
+  if (finishedTrue) { l1 = "A cripta dorme em paz."; l2 = "Obrigado por jogar!"; }
+  else if (finished) { l1 = "Final verdadeiro: reacenda"; l2 = "as 14 almas e volte ao altar."; }
+  else if (!(keysMask & 1)) { l1 = "Ache a chave de pedra no"; l2 = "Tumulo Secreto (noroeste)."; }
+  else if (unlockedZone < 1) { l1 = "Abra a porta de pedra, a"; l2 = "leste no caminho do cemiterio."; }
+  else if (!(keysMask & 2)) { l1 = "Ache a chave do silencio no"; l2 = "Santuario (nordeste da praca)."; }
+  else if (t < FLAMES_FOR_THRONE) { l1 = "Reacenda almas: o Guardiao"; l2 = "so cai com 8 chamas acesas."; }
+  else if (ghosts[GUARDIAN].alive) { l1 = "Derrote o Guardiao no trono:"; l2 = "fuja da investida e golpeie."; }
+  else { l1 = "Leve as almas ao altar"; l2 = "do trono, a leste."; }
+}
+
 // ---------- Setup / loop ----------
+static uint8_t baseBrightness = 128;
+// economia de bateria: escurece a tela depois de 45s sem toque;
+// o primeiro toque so acorda (nao conta como comando)
+static void powerSaveTick() {
+  bool any = heldA || heldB || vUp || vDown || vLeft || vRight || vStart;
+  if (any) {
+    if (dimmed) {
+      dimmed = false;
+      M5.Display.setBrightness(baseBrightness);
+      inA = inB = inUp = inDown = inStart = false;  // engole o toque
+      prevHeldA = heldA; prevHeldB = heldB;
+      bWasHeld = false; aCharging = false;
+    }
+    lastInputMs = millis();
+  } else if (!dimmed && state != ST_LOADING && state != ST_CUTSCENE &&
+             millis() - lastInputMs > DIM_AFTER_MS) {
+    dimmed = true;
+    M5.Display.setBrightness(baseBrightness / 5 + 4);
+  }
+}
+
+static void beginFrame() { if (useCanvas) gfxp = &canvas; }
+static void endFrame() {
+  if (useCanvas) canvas.pushSprite(0, 0);
+}
+
 void setup() {
   auto cfg = M5.config();
   M5.begin(cfg);
   M5.Display.setRotation(1);
+  baseBrightness = M5.Display.getBrightness();
+  if (baseBrightness < 40) baseBrightness = 128;
+  // framebuffer: RAM interna (64 KB, envio mais rapido por DMA), depois
+  // PSRAM; sem memoria nenhuma, volta ao desenho direto na tela
+  canvas.setColorDepth(16);
+  canvas.setPsram(false);
+  useCanvas = canvas.createSprite(SCR_W, SCR_H) != nullptr;
+  if (!useCanvas) {
+    canvas.setPsram(true);
+    useCanvas = canvas.createSprite(SCR_W, SCR_H) != nullptr;
+  }
+  gfxp = useCanvas ? (lgfx::LovyanGFX*)&canvas : (lgfx::LovyanGFX*)&M5.Display;
   M5.Speaker.begin();
-  M5.Speaker.setVolume(150);
   memset(parts, 0, sizeof(parts));
   loadProgress();
+  applyVolume();
   resetGhosts();
   curZone = zoneAt(px);
   curRegion = regionAt(px, py);
@@ -2126,85 +2985,120 @@ void setup() {
   camY = py - SCR_H / 2;
   clampCam();
   chapterSel = unlockedZone;
+  lastInputMs = millis();
+  lastFrameMs = millis();
   beginLoading(true, ST_MENU, "CRYPTBOUND");
+}
+
+static void continueGame() {
+  lives = maxLives;
+  resetGhosts();
+  curZone = zoneAt(px);
+  curRegion = regionAt(px, py);
+  camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
+  showToast(curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
+  beginLoading(false, ST_PLAY, "Continuando");
+}
+static void newGame() {
+  resetProgress();
+  startZone(0, true);
+  beginLoading(false, ST_CUTSCENE, ZONE_TITLE[0]);
 }
 
 void loop() {
   M5.update();
   wifiTick();
   pollInput();
+  powerSaveTick();
   musicTick();
+  beginFrame();
 
   switch (state) {
     case ST_LOADING:
       updateLoading();
+      // na troca, ja desenha o destino (sem quadro vazio/errado)
       if (state == ST_LOADING) drawLoading();
+      else if (state == ST_PLAY) drawPlay();
+      else if (state == ST_CUTSCENE) drawCutscene();
+      else drawMenu();
       break;
 
     case ST_MENU:
-      if (inB || inDown) { menuSel = (menuSel + 1) % 6; sfxPlay(SFX_MENU_MOVE); }
-      if (inUp) { menuSel = (menuSel + 5) % 6; sfxPlay(SFX_MENU_MOVE); }
+      if (inB || inDown) { menuSel = (menuSel + 1) % 6; sfxPlay(SFX_MENU_MOVE); newGameArmUntil = 0; }
+      if (inUp) { menuSel = (menuSel + 5) % 6; sfxPlay(SFX_MENU_MOVE); newGameArmUntil = 0; }
       if (inA) {
-        sfxPlay(SFX_MENU_OK);
         if (menuSel == 0) {  // continuar de onde parou (posicao salva)
-          lives = 3;
-          resetGhosts();
-          curZone = zoneAt(px);
-          curRegion = regionAt(px, py);
-          camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
-          showToast(curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
-          beginLoading(false, ST_PLAY, "Continuando");
-        } else if (menuSel == 1) {  // novo jogo zera o save
-          flamesMask = 0; keysMask = 0; visitedMask = 0;
-          unlockedZone = 0; finished = false;
-          startZone(0, true);
-          beginLoading(false, ST_CUTSCENE, ZONE_TITLE[0]);
+          sfxPlay(SFX_MENU_OK);
+          if (hasProgress()) continueGame(); else newGame();
+        } else if (menuSel == 1) {  // novo jogo zera o save (pede confirmacao)
+          if (!hasProgress() || millis() < newGameArmUntil) {
+            sfxPlay(SFX_MENU_OK);
+            newGameArmUntil = 0;
+            newGame();
+          } else {
+            newGameArmUntil = millis() + 2500;
+            sfxPlay(SFX_CONFIRM_WIPE);
+          }
         } else if (menuSel == 2) {
+          sfxPlay(SFX_MENU_OK);
           chapterSel = unlockedZone;
           state = ST_CHAPTERS;
         } else if (menuSel == 3) {  // ajuda na tela
+          sfxPlay(SFX_MENU_OK);
           state = ST_HELP;
-        } else if (menuSel == 4) {
-          soundOn = !soundOn;
+        } else if (menuSel == 4) {  // volume: mudo -> baixo -> medio -> alto
+          volumeLvl = (volumeLvl + 1) & 3;
+          applyVolume();
           saveProgress();
           if (!soundOn) {
             M5.Speaker.stop();
-            fanSong = SONG_NONE; curSfx = -1;
-          } else curSong = SONG_NONE;  // tema recomeca do inicio
+            fanSong = SONG_NONE; curSfx = -1; curSong = SONG_NONE;
+          } else {
+            if (curSong == SONG_NONE) startSong(SONG_MENU);
+            sfxPlay(SFX_MENU_OK);
+          }
         } else {
+          sfxPlay(SFX_MENU_OK);
           wifiOn = !wifiOn;
           saveProgress();
           if (wifiOn) { wifiStart(); state = ST_HELP; }  // mostra como conectar
           else wifiStop();
         }
       }
-      drawMenu();
+      if (state == ST_MENU) drawMenu();
+      else if (state == ST_LOADING) drawLoading();
+      else if (state == ST_HELP) drawHelp();
+      else drawChapters();
       break;
 
     case ST_HELP:
-      if (inA || inB || inStart) { sfxPlay(SFX_MENU_OK); state = ST_MENU; }
+      if (inA || inB || inStart) { sfxPlay(SFX_MENU_BACK); state = ST_MENU; }
       drawHelp();
       break;
 
     case ST_CHAPTERS:
       if (inB || inDown) { chapterSel = (chapterSel + 1) % N_ZONES; sfxPlay(SFX_MENU_MOVE); }
       if (inUp) { chapterSel = (chapterSel + N_ZONES - 1) % N_ZONES; sfxPlay(SFX_MENU_MOVE); }
+      if (inStart) { sfxPlay(SFX_MENU_BACK); state = ST_MENU; drawMenu(); break; }
       if (inA) {
         if (chapterSel <= unlockedZone) { sfxPlay(SFX_MENU_OK); startZone(chapterSel, true); beginLoading(false, ST_CUTSCENE, ZONE_TITLE[chapterSel]); }
         else sfxPlay(SFX_LOCKED);
       }
-      drawChapters();
+      if (state == ST_LOADING) drawLoading(); else drawChapters();
       break;
 
     case ST_CUTSCENE:
-      if (inA) {
+      if (inA && millis() - stateMs > 250) {
         sfxPlay(SFX_DIALOG, (int8_t)cutLine);
         if (++cutLine >= 5) {
           state = cutIsOutro ? ST_MENU : ST_PLAY;
           stateMs = millis();
+          if (cutIsOutro) menuSel = 0;
         }
       }
-      drawCutscene();
+      if (state == ST_CUTSCENE) drawCutscene();
+      else if (state == ST_MENU) drawMenu();
+      else drawPlay();
       break;
 
     case ST_DIALOG:
@@ -2215,8 +3109,8 @@ void loop() {
       drawPlay();
       if (dialogLine < 4 && dialogIdx >= 0) {
         if (dialogKind == 0)
-          drawDialogBox(NPCS[dialogIdx].name,
-                        NPCS[dialogIdx].lines[dialogLine], C_FLAME);
+          drawDialogBox(NPCS[dialogIdx].name, npcLine(dialogIdx, dialogLine),
+                        C_FLAME);
         else
           drawDialogBox(SIGNS[dialogIdx].title,
                         SIGNS[dialogIdx].lines[dialogLine], C_GOLD);
@@ -2224,24 +3118,62 @@ void loop() {
       break;
 
     case ST_MAP:
-      if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; }
-      drawMap();
+      if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; aCharging = false; }
+      else if (inB) { sfxPlay(SFX_SIGN); state = ST_DIARY; }
+      if (state == ST_MAP) drawMap(); else if (state == ST_DIARY) drawDiary(); else drawPlay();
       break;
 
-    case ST_PLAY:
-      updatePlay();
-      if (state == ST_PLAY || state == ST_DIALOG) drawPlay();
+    case ST_DIARY:
+      if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; aCharging = false; }
+      else if (inB) { sfxPlay(SFX_MAP); state = ST_MAP; }
+      if (state == ST_DIARY) drawDiary(); else if (state == ST_MAP) drawMap(); else drawPlay();
       break;
 
-    case ST_DEAD:
-      drawMessage("A chama apagou...", "Mas a cripta espera voce.", C_BLOOD);
-      if (inA && millis() - stateMs > 400) {
-        lives = 3;
-        resetGhosts();
-        placeAtZone(curZone);
-        state = ST_PLAY;
+    case ST_PLAY: {
+      // logica em passo fixo de 60 Hz: a velocidade do jogo nao depende
+      // de quanto o quadro demorou para desenhar (ate 3 passos por quadro)
+      static unsigned long simMs = 0;
+      unsigned long now = millis();
+      if (simMs == 0 || now - simMs > 200) simMs = now - FRAME_MS;
+      int steps = 0;
+      while (now - simMs >= FRAME_MS && steps < 3 && state == ST_PLAY) {
+        simMs += FRAME_MS;
+        updatePlay();
+        steps++;
+        inA = inB = inUp = inDown = inStart = false;  // bordas so 1x
+        playAccumMs += FRAME_MS;
+      }
+      if (now - simMs > 100) simMs = now;  // muito atrasado: nao recupera
+      while (playAccumMs >= 1000) {
+        playAccumMs -= 1000;
+        playSeconds++;
+        if (playSeconds % 120 == 0) saveProgress();  // tempo salvo a cada 2 min
+      }
+      if (state == ST_MAP) drawMap();
+      else if (state == ST_DEAD)
+        drawMessage("A chama apagou...", cpX > 0 ? "Voce renasce na ultima vela."
+                                                 : "Mas a cripta espera voce.", C_BLOOD);
+      else if (state == ST_CUTSCENE) drawCutscene();
+      else drawPlay();
+      if (state == ST_DIALOG && dialogIdx >= 0) {
+        if (dialogKind == 0)
+          drawDialogBox(NPCS[dialogIdx].name, npcLine(dialogIdx, 0), C_FLAME);
+        else
+          drawDialogBox(SIGNS[dialogIdx].title, SIGNS[dialogIdx].lines[0], C_GOLD);
       }
       break;
+    }
+
+    case ST_DEAD:
+      drawMessage("A chama apagou...", cpX > 0 ? "Voce renasce na ultima vela."
+                                               : "Mas a cripta espera voce.", C_BLOOD);
+      if (inA && millis() - stateMs > 600) respawn();
+      break;
   }
-  delay(16);
+  endFrame();
+  // ritmo de ~60 fps: dorme so o que sobrou do quadro
+  unsigned long spent = millis() - lastFrameMs;
+  if (spent < FRAME_MS) delay(FRAME_MS - spent);
+  else delay(1);  // cede a CPU ao Wi-Fi mesmo em quadro pesado
+  lastFrameMs = millis();
 }
