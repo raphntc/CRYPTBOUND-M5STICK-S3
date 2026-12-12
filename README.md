@@ -3,6 +3,17 @@
 </p>
 
 <p align="center">
+  <a href="assets/trailer.mp4?raw=true">
+    <img src="assets/trailer.webp" alt="Trailer do CRYPTBOUND (82 s): prólogo, mundo aberto, almas, fantasmas, o portal para o mundo inverso, o Mudo, a luta com o Guardião do Silêncio, segredos e o final do sino" width="720">
+  </a>
+</p>
+
+<p align="center">
+  <b><a href="assets/trailer.mp4?raw=true">🔊 Ver o trailer com som (MP4, 1280×720)</a></b><br>
+  <sub>o trailer inteiro toca acima sem som (o GitHub não toca o áudio de vídeos do repositório dentro do README); clique nele para abrir o vídeo com trilha e efeitos</sub>
+</p>
+
+<p align="center">
   <b>Jogo 2D de história em mundo aberto top-down para o M5StickS3</b><br>
   Uma caveirinha, uma cripta apagada e 14 almas para reacender — explore para onde quiser.
 </p>
@@ -23,20 +34,7 @@
   <i>visão de cima · mundo aberto 64×48 tiles + o mundo inverso · 13 regiões · 3 capítulos · chefe com fases · 6 memórias · 7 segredos · 3 dobres perdidos · 3 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
-## 🎬 Trailer
-
-<p align="center">
-  <a href="assets/trailer.mp4?raw=true">
-    <img src="assets/trailer.webp" alt="Trailer do CRYPTBOUND (82 s): prólogo, mundo aberto, almas, fantasmas, o portal para o mundo inverso, o Mudo, a luta com o Guardião do Silêncio, segredos e o final do sino" width="720">
-  </a>
-</p>
-
-<p align="center">
-  <b><a href="assets/trailer.mp4?raw=true">🔊 Ver o trailer com som (MP4, 1280×720)</a></b><br>
-  <sub>o trailer inteiro toca acima sem som (o GitHub não toca o áudio de vídeos do repositório dentro do README); clique nele para abrir o vídeo com trilha e efeitos</sub>
-</p>
-
-### Como o trailer foi feito
+## 🎬 Como o trailer foi feito
 
 O trailer passa pelo prólogo, pelo mundo aberto (Biblioteca, ponte do Poço,
 Catacumbas, a chave do silêncio), por uma alma reacendida, pela explosão de
