@@ -18,7 +18,8 @@ quem já joga.
 - [x] Trailer com som no README (`assets/trailer.mp4`, 66 s): cenas jogadas
   pelo `loop()` do firmware em `tools/render trailer` (botões virtuais,
   piloto automático contra o Guardião), sons registrados pelo gancho
-  `CB_SOUND_HOOK` (vazio no aparelho) e montagem em `scripts/gen_trailer.py`;
+  `CB_SOUND_HOOK` (vazio no aparelho) e montagem em `scripts/gen_trailer.py`
+  (o trailer inteiro também toca no README como `trailer.webp`, mudo);
   o CI roda as cenas e falha se o roteiro quebrar
 
 ### v0.5.0 — modelagem, história e mapa

@@ -27,13 +27,13 @@
 
 <p align="center">
   <a href="assets/trailer.mp4?raw=true">
-    <img src="assets/trailer-preview.gif" alt="Prévia do trailer do CRYPTBOUND: ponte do Poço, chave do silêncio, alma reacendida, explosão de chama, luta com o Guardião, modo festa, Vela dançando e o final verdadeiro" width="720">
+    <img src="assets/trailer.webp" alt="Trailer do CRYPTBOUND (66 s): prólogo, mundo aberto, almas, fantasmas, a luta com o Guardião do Silêncio, segredos e o final verdadeiro" width="720">
   </a>
 </p>
 
 <p align="center">
-  <b><a href="assets/trailer.mp4?raw=true">🔊 Assistir o trailer completo com som (66 s, 1280×720, MP4)</a></b><br>
-  <sub>a animação acima é uma prévia muda; clique nela ou no link para o vídeo com trilha e efeitos</sub>
+  <b><a href="assets/trailer.mp4?raw=true">🔊 Ver o trailer com som (MP4, 1280×720)</a></b><br>
+  <sub>o trailer inteiro toca acima sem som (o GitHub não toca o áudio de vídeos do repositório dentro do README); clique nele para abrir o vídeo com trilha e efeitos</sub>
 </p>
 
 ### Como o trailer foi feito

@@ -11,7 +11,7 @@ neste script. Nao e gravacao do aparelho.
 
     python3 scripts/gen_trailer.py      ->  assets/trailer.mp4
                                             assets/trailer-poster.png
-                                            assets/trailer-preview.gif
+                                            assets/trailer.webp
 Precisa de: ffmpeg, numpy, pillow e o M5GFX (ver gen_media.py).
 """
 import math
@@ -34,11 +34,7 @@ W, H = 1280, 720
 SCALE = 5                      # 240x135 -> 1200x675
 OUT = ROOT / "assets" / "trailer.mp4"
 POSTER = ROOT / "assets" / "trailer-poster.png"
-PREVIEW = ROOT / "assets" / "trailer-preview.gif"
-# previa muda do README (toca sozinha): trechos das cenas, (inicio, fim) em s
-PREVIEW_CUTS = [("ponte", 0.05, 1.6), ("chave", 0.05, 1.9), ("alma", 0.05, 1.55),
-                ("fantasmas", 0.05, 2.15), ("guardiao", 0.1, 4.5), ("festa", 0.05, 1.8),
-                ("danca", 0.05, 1.55), ("final", 0.1, 2.3)]
+ANIM = ROOT / "assets" / "trailer.webp"   # o trailer inteiro, mudo, que toca no README
 EXTRA = Path.home() / "workspace" / "your_files" / "cryptbound-trailer.mp4"
 
 GOLD = (232, 186, 92)
@@ -339,7 +335,7 @@ def main():
         raise SystemExit(f"ffmpeg falhou ({proc.returncode})")
 
     poster(poster_src or game_frame(raw, "guardiao", 0, 1))
-    preview(tl, tmp)
+    animation()
     try:
         EXTRA.parent.mkdir(parents=True, exist_ok=True)
         EXTRA.write_bytes(OUT.read_bytes())
@@ -351,24 +347,17 @@ def main():
     print(f"{POSTER}")
 
 
-def preview(tl, tmp):
-    """GIF mudo de ~17 s so com a tela do jogo (2x), recortado do trailer."""
-    starts = {item[1]: start for start, _d, item in tl if item[0] == "shot"}
-    parts = []
-    for k, (shot, a, b) in enumerate(PREVIEW_CUTS):
-        part = tmp / f"p{k}.mp4"
-        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", f"{starts[shot] + a:.3f}",
-                        "-to", f"{starts[shot] + b:.3f}", "-i", str(OUT), "-an", "-vf",
-                        f"crop={240 * SCALE}:{135 * SCALE}:40:22,"
-                        "scale=480:270:flags=neighbor,fps=12", str(part)], check=True)
-        parts.append(f"file '{part}'")
-    (tmp / "list.txt").write_text("\n".join(parts) + "\n")
-    joined = tmp / "preview.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0",
-                    "-i", str(tmp / "list.txt"), "-c", "copy", str(joined)], check=True)
-    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(joined), "-vf",
-                    "split[a][b];[a]palettegen=max_colors=64:stats_mode=full[p];"
-                    "[b][p]paletteuse=dither=none", "-loop", "0", str(PREVIEW)], check=True)
+def animation():
+    """Trailer inteiro como WebP animado (640x360, 12 fps, sem som): o
+    GitHub nao toca mp4 do repositorio dentro do README, mas imagem
+    animada sim. Um selo no canto lembra que clicando tem som."""
+    label = ("drawtext=fontfile=" + str(FONT_DIR / "DejaVuSans-Bold.ttf") +
+             ":text='clique para ver com som':fontsize=14:fontcolor=0xE8BA5C"
+             ":box=1:boxcolor=0x000000@0.6:boxborderw=6:x=w-tw-14:y=h-th-12")
+    subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(OUT), "-an", "-vf",
+                    "fps=12,scale=640:360:flags=lanczos," + label,
+                    "-c:v", "libwebp_anim", "-q:v", "70", "-loop", "0", str(ANIM)],
+                   check=True)
 
 
 def poster(src):
