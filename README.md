@@ -25,12 +25,6 @@
 
 ## 🎬 Trailer
 
-<video src="https://github.com/raphntc/cryptbound-m5stick-s3/raw/claude/happy-mendel-7y4bbe/assets/trailer.mp4" poster="assets/trailer-poster.png" controls width="720"></video>
-
-<video src="assets/trailer.mp4" controls width="720"></video>
-
-https://raw.githubusercontent.com/raphntc/cryptbound-m5stick-s3/claude/happy-mendel-7y4bbe/assets/trailer.mp4
-
 <p align="center">
   <a href="assets/trailer.mp4?raw=true">
     <img src="assets/trailer-preview.gif" alt="Prévia do trailer do CRYPTBOUND: ponte do Poço, chave do silêncio, alma reacendida, explosão de chama, luta com o Guardião, modo festa, Vela dançando e o final verdadeiro" width="720">
