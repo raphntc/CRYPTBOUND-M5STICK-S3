@@ -96,6 +96,7 @@ class M5Canvas : public lgfx::LovyanGFX {
   void setPsram(bool) {}
   void* createSprite(int w, int h) { buf_.resize((size_t)w * h); return buf_.data(); }
   void pushSprite(int, int) { pushes++; }
+  void* getBuffer() { return buf_.empty() ? nullptr : buf_.data(); }
   long pushes = 0;
  private:
   std::vector<uint16_t> buf_;

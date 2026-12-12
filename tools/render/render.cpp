@@ -234,6 +234,69 @@ static void renderEggs() {
   shot("segredo-danca");
 }
 
+// ---- o Avesso (v0.7.0) ----
+static void renderAvesso() {
+  // a fenda dormindo e aberta, no Ossuario
+  g_fakeMs = 910000;
+  play(55, 44, DIR_RIGHT, 8, 1);
+  drawPlay();
+  shot("fenda-dormindo");
+  g_fakeMs = 911000;
+  play(55, 44, DIR_RIGHT, 8, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  toastNow("Ossuario");
+  drawPlay();
+  shot("fenda");
+  // chegando no Avesso (a cena do portal por cima)
+  g_fakeMs = 912000;
+  play(4, 55, DIR_RIGHT, 8, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  openScriptDialog(SC_PORTAL, RGB565(150, 90, 210));
+  dialogLine = 1;
+  drawPlay();
+  drawCurrentDialog();
+  shot("avesso-chegada");
+  // a praca: Reflexos, o vazio e a Sombra no estrado
+  g_fakeMs = 913000;
+  play(13, 54, DIR_RIGHT, 8, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  ghosts[ECO_FIRST].x = 16 * TILE; ghosts[ECO_FIRST].y = 51 * TILE + 8;
+  ghosts[ECO_FIRST + 2].x = 11 * TILE + 8; ghosts[ECO_FIRST + 2].y = 58 * TILE;
+  toastNow("O Avesso");
+  drawPlay();
+  shot("avesso");
+  // a sala leste: Reflexo e um dobre
+  g_fakeMs = 914000;
+  play(33, 55.6f, DIR_RIGHT, 8, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  dobresMask = 3;
+  toastNow("Dobre perdido 2/3");
+  drawPlay();
+  shot("avesso-dobre");
+  // a Sombra devolve o badalo
+  g_fakeMs = 915000;
+  play(18.2f, 55, DIR_RIGHT, 8, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  dobresMask = 7;
+  for (int i = ECO_FIRST; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  openScriptDialog(SC_BADALO, C_GOLD);
+  dialogLine = 1;
+  drawPlay();
+  drawCurrentDialog();
+  shot("avesso-sombra");
+  // mapa do Avesso
+  g_fakeMs = 916000;
+  play(20, 50, DIR_UP, 8, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  visitedMask |= 1u << REGION_AVESSO;
+  dobresMask = 1;
+  curRegion = REGION_AVESSO;
+  state = ST_MAP;
+  drawMap();
+  shot("mapa-avesso");
+  state = ST_PLAY;
+}
+
 static void renderGif() {
   // Vela atravessando a praca (leste, depois norte)
   int f = 0;
@@ -285,6 +348,7 @@ static void renderCutscenes() {
     {"cutscene-cap3",      &INTRO[2],      0, 2, false},
     {"final",              &SC_OUTRO,      0, 2, true},
     {"final-verdadeiro",   &SC_OUTRO_TRUE, 0, 2, true},
+    {"final-sino",         &SC_OUTRO_BELL, 2, 2, true},
     {"epilogo",            &SC_EPILOGUE,   3, 2, true},
   };
   for (const C& c : list) {
@@ -341,12 +405,12 @@ static void renderMapDiary() {
 static void renderWorld() {
   lgfx::LGFX_Sprite big;
   big.setColorDepth(16);
-  if (!big.createSprite(MAP_W * TILE, MAP_H * TILE)) { std::puts("sem RAM"); std::exit(1); }
+  if (!big.createSprite(MAP_W * TILE, CRYPT_H * TILE)) { std::puts("sem RAM"); std::exit(1); }
   resetProgress();
   resetGhosts();
   g_fakeMs = 700000;
   gfxp = &big;
-  for (int ty = 0; ty < MAP_H; ty++)
+  for (int ty = 0; ty < CRYPT_H; ty++)
     for (int tx = 0; tx < MAP_W; tx++) drawTile(tx, ty, tx * TILE, ty * TILE);
   for (int i = 0; i < TOTAL_FLAMES; i++)
     drawFlameSoul(FLAMES[i].tx * TILE + 8, FLAMES[i].ty * TILE + 10, i * 1.7f);
@@ -354,7 +418,8 @@ static void renderWorld() {
   for (int i = 0; i < N_CHESTS; i++) drawChest(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 13, false);
   for (int i = 0; i < N_PAGES; i++) drawPageItem(PAGES[i].tx * TILE + 8, PAGES[i].ty * TILE + 10, (float)i);
   for (int i = 0; i < N_SIGNS; i++) drawSignPost(SIGNS[i].tx * TILE + 8, SIGNS[i].ty * TILE + 14);
-  for (int i = 0; i < N_NPCS; i++) drawNpcTop(NPCS[i].tx * TILE + 8, NPCS[i].ty * TILE + 14, (uint8_t)i);
+  for (int i = 0; i < N_NPCS; i++)
+    if (NPCS[i].ty < CRYPT_H) drawNpcTop(NPCS[i].tx * TILE + 8, NPCS[i].ty * TILE + 14, (uint8_t)i);
   for (int i = 0; i <= GUARDIAN; i++)
     drawGhostTop((int)ghosts[i].x, (int)ghosts[i].y, ghosts[i].guardian, i * 2.1f);
   drawVela(ZONE_SPAWN[0][0] * TILE + 8, ZONE_SPAWN[0][1] * TILE + 12, DIR_RIGHT, false, false);
@@ -362,6 +427,7 @@ static void renderWorld() {
   big.setTextSize(1);
   big.setTextDatum(top_left);
   for (int r = 0; r < N_REGIONS; r++) {
+    if (r == REGION_AVESSO) continue;           // tem imagem propria
     int x = REGIONS[r].x0 * TILE + 3, y = REGIONS[r].y0 * TILE + 3;
     if (r == 3) y = 31 * TILE + 3;              // Cemiterio: embaixo
     if (r == 7) y = 13 * TILE + 3;              // Praca: no gramado
@@ -373,6 +439,37 @@ static void renderWorld() {
     big.drawString(REGIONS[r].name, x, y);
   }
   dump(big, "mundo-completo");
+  gfxp = &canvas;
+
+  // o Avesso inteiro (v0.7.0), com a mesma tinta da tela do jogo
+  lgfx::LGFX_Sprite av;
+  av.setColorDepth(16);
+  const int AH = MAP_H - AV_Y0;
+  if (!av.createSprite(AV_W * TILE, AH * TILE)) { std::puts("sem RAM"); std::exit(1); }
+  pagesMask = 1u << PORTAL_PAGE;
+  gfxp = &av;
+  for (int ty = AV_Y0; ty < MAP_H; ty++)
+    for (int tx = 0; tx < AV_W; tx++) drawTile(tx, ty, tx * TILE, (ty - AV_Y0) * TILE);
+  const NpcDef& sb = NPCS[N_NPCS - 1];
+  drawNpcTop(sb.tx * TILE + 8, (sb.ty - AV_Y0) * TILE + 14, N_NPCS - 1);
+  for (int i = ECO_FIRST; i < MAX_GHOST; i++)
+    drawGhostTop((int)ghosts[i].x, (int)ghosts[i].y - AV_Y0 * TILE, false, i * 2.1f, 4);
+  tintBuffer((uint16_t*)av.getBuffer(), AV_W * TILE * AH * TILE);
+  for (int i = 0; i < N_DOBRES; i++)
+    drawDobreItem(DOBRE_TILE[i][0] * TILE + 8, (DOBRE_TILE[i][1] - AV_Y0) * TILE + 10, i * 1.9f);
+  drawVela((PORTAL_TILE[1][0] + 1) * TILE + 8, (PORTAL_TILE[1][1] - AV_Y0) * TILE + 10,
+           DIR_RIGHT, false, false);
+  av.setTextSize(1);
+  av.setTextDatum(top_left);
+  {
+    const char* nm = REGIONS[REGION_AVESSO].name;
+    int x = 1 * TILE + 3, y = 1 * TILE + 3;
+    av.fillRoundRect(x - 2, y - 2, av.textWidth(nm) + 5, 12, 3, RGB565(6, 7, 8));
+    av.setTextColor(RGB565(200, 170, 240));
+    av.drawString(nm, x, y);
+  }
+  dump(av, "mundo-avesso");
+  resetProgress();
   gfxp = &canvas;
 }
 
@@ -428,6 +525,13 @@ static void renderCards() {
     {"tumulos", [] { cardTiles(6, 32); }},
     {"catacumba", [] { cardTiles(2, 41); }},
     {"estatua", [] { cardTiles(44, 42); }},
+    // v0.7.0: o Avesso (com a mesma tinta da tela)
+    {"reflexo", [] { gfx.fillRect(0, 0, 56, 56, C_FLOOR); drawGhostTop(28, 44, false, 0.0f, 4, 1);
+                     tintBuffer((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+    {"sombra", [] { gfx.fillRect(0, 0, 56, 56, C_FLOOR); drawNpcTop(26, 50, N_NPCS - 1);
+                    tintBuffer((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+    {"dobre", [] { drawDobreItem(28, 36, 0.0f); }},
+    {"portal", [] { pagesMask = 1u << PORTAL_PAGE; cardTiles(57, 44); pagesMask = 0; }},
   };
   for (const K& k : cards) {
     cardBegin();
@@ -599,6 +703,45 @@ static void trailerGhosts() {
   });
   shotEnd();
 }
+// o Avesso (v0.7.0): entra pela fenda do Ossuario...
+static void trailerPortal() {
+  shotBegin("portal");
+  play(54, 44, DIR_RIGHT, 9, 1);
+  for (int i = 0; i < GUARDIAN; i++) ghosts[i].alive = false;   // so a fenda
+  pagesMask = 1u << PORTAL_PAGE;
+  visitedMask = 0x7FF;
+  runFor(3.0, [](double t) {
+    Pad p;
+    if (!inAvesso()) p = toward(tcx(57), tcy(44), 1);
+    p.a = pulse(t, 2.2);
+    return p;
+  });
+  shotEnd();
+}
+// ...e anda pela praca: o Reflexo vem ao contrario, ao encontro dela
+static void trailerMirror() {
+  shotBegin("avesso");
+  play(12, 51, DIR_RIGHT, 9, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  visitedMask = 0x1FFF;
+  maxLives = 5; lives = 5;
+  ghosts[ECO_FIRST + 1].alive = ghosts[ECO_FIRST + 2].alive = false;
+  Ghost& e = ghosts[ECO_FIRST];
+  e.x = 21 * TILE + 8; e.y = 51 * TILE + 8;
+  static double lastA;
+  lastA = -1;
+  runFor(3.0, [&](double t) {
+    Pad p;
+    float d = sqrtf(dist2(px, py, e.x, e.y));
+    if (t < 0.4) return p;                         // parado: ele tambem
+    if (e.alive && d > 22) p.r = true;             // direita: ele vem pela esquerda
+    else if (e.alive && t - lastA > 0.3) { p.a = true; lastA = t; }
+    else if (!e.alive && t > 2.0) p.d = true;
+    return p;
+  });
+  shotEnd();
+}
+
 // Guardiao: foge da investida, golpeia quando ele fica tonto
 static void trailerGuardian() {
   shotBegin("guardiao");
@@ -696,8 +839,8 @@ static void trailerEnding() {
   shotBegin("final");
   resetProgress();
   curZone = 2;
-  finished = true; finishedTrue = true;
-  startCutscene(&SC_OUTRO_TRUE, true);
+  finished = true; finishedTrue = true; hasBadalo = true;
+  startCutscene(&SC_OUTRO_BELL, true);
   runFor(5.0, [](double t) { Pad p; p.a = pulse(t, 2.5); return p; });
   shotEnd();
 }
@@ -720,6 +863,8 @@ static void renderTrailer() {
   trailerKey();
   trailerSoul();
   trailerGhosts();
+  trailerPortal();
+  trailerMirror();
   trailerGuardian();
   trailerPage();
   trailerCat();
@@ -748,6 +893,7 @@ int main(int argc, char** argv) {
     renderRegions();
     renderGameplay();
     renderEggs();
+    renderAvesso();
     renderGif();
     renderMenus();
     renderCutscenes();

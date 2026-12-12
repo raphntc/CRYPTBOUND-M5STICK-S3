@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.6.0-5c1218?style=for-the-badge" alt="Versão v0.6.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.7.0-5c1218?style=for-the-badge" alt="Versão v0.7.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -20,14 +20,14 @@
 </p>
 
 <p align="center">
-  <i>visão de cima · mundo aberto 64×48 tiles · 12 regiões · 3 capítulos · chefe com fases · 6 memórias · 7 segredos · 2 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
+  <i>visão de cima · mundo aberto 64×48 tiles + uma outra dimensão · 13 regiões · 3 capítulos · chefe com fases · 6 memórias · 7 segredos · 3 dobres perdidos · 3 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
 ## 🎬 Trailer
 
 <p align="center">
   <a href="assets/trailer.mp4?raw=true">
-    <img src="assets/trailer.webp" alt="Trailer do CRYPTBOUND (66 s): prólogo, mundo aberto, almas, fantasmas, a luta com o Guardião do Silêncio, segredos e o final verdadeiro" width="720">
+    <img src="assets/trailer.webp" alt="Trailer do CRYPTBOUND (74 s): prólogo, mundo aberto, almas, fantasmas, o portal para o Avesso, a luta com o Guardião do Silêncio, segredos e o final do sino" width="720">
   </a>
 </p>
 
@@ -77,7 +77,70 @@ de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
 com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
 Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
-## 🥚 Novidade da v0.6.0 — segredos
+## 🌀 Novidade da v0.7.0 — o Avesso
+
+Na noite em que o sino rachou, o último dobre não sumiu: **caiu por uma fenda** no fundo do
+Ossuário e foi parar no **Avesso**, o lado de dentro do silêncio. O **badalo** — aquele que a
+Memória 6 diz ter sido arrancado — caiu junto. Lá tudo é ao contrário: as cores trocam de
+lugar, o som desce em vez de subir, e cada passo da Vela tem um **Reflexo** que anda espelhado.
+
+- **A Fenda do Eco**: um portal no Ossuário que dorme até você ler a **Memória 6**. Depois
+  disso ela gira, e basta pisar nela para atravessar (e voltar pela fenda do outro lado)
+- **O Avesso**: uma nova região, uma outra dimensão de 38×14 tiles com filtro violeta, poeira
+  que sobe ao contrário, mapa próprio e o tema **Avesso** — a melodia da exploração tocada de
+  trás para frente e de cabeça para baixo
+- **Reflexos**: fantasmas-espelho que só existem lá. Quando a Vela anda para a direita, eles
+  andam para a esquerda; parada, eles voltam para casa. Encostar dói — um golpe os desfaz
+- **3 dobres perdidos** para achar, em dourado (a única cor que o Avesso não troca)
+- **A Sombra do Sineiro** guarda o centro do Avesso: leve os 3 dobres e ela devolve o
+  **badalo**. Com ele a chama carrega mais rápido (0,65 s → 0,42 s) e a explosão fica maior
+- **Final do sino**: leve o badalo ao altar com as 14 almas e a Vela conserta o sino — um
+  terceiro final, que vale mais que o verdadeiro
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/fenda.png" alt="A Fenda do Eco aberta no Ossuário" width="100%"><br>
+      <sub><b>A Fenda do Eco</b> — abre depois da Memória 6</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/avesso-chegada.png" alt="Chegada ao Avesso, com a cena O AVESSO" width="100%"><br>
+      <sub><b>Do outro lado</b> — a Vela chega ao Avesso</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/avesso.png" alt="O Avesso em violeta com Reflexos espelhados" width="100%"><br>
+      <sub><b>Reflexos</b> — andam ao contrário da Vela</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/avesso-dobre.png" alt="A Vela perto de um dobre perdido dourado" width="100%"><br>
+      <sub><b>Dobres perdidos</b> — 3 pedaços do som do sino</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/avesso-sombra.png" alt="A Sombra do Sineiro no centro do Avesso" width="100%"><br>
+      <sub><b>A Sombra do Sineiro</b> — troca os dobres pelo badalo</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/mapa-avesso.png" alt="Mapa do Avesso com moldura violeta e dobres" width="100%"><br>
+      <sub><b>Mapa do Avesso</b> — cada dimensão tem o seu</sub>
+    </td>
+  </tr>
+</table>
+
+<p align="center">
+  <img src="assets/mundo-avesso.png" alt="O Avesso inteiro: lago espelhado, as duas alas e a fenda de volta" width="720"><br>
+  <sub>o Avesso inteiro, com os 3 dobres em dourado</sub>
+</p>
+
+<p align="center">
+  <img src="assets/final-sino.png" alt="Final do sino: a Vela conserta o sino com o badalo" width="480"><br>
+  <sub><b>Final do sino</b> — 14 almas e o badalo no altar</sub>
+</p>
+
+## 🥚 Da v0.6.0 — segredos
 
 A cripta agora esconde **7 segredos** (easter eggs). Nenhum é necessário para terminar o
 jogo, mas o **Diário da Vela** conta quantos você já achou (`Segredos N/7`) e cada um toca a
@@ -239,6 +302,11 @@ fundido com o bronze dos caixões, a tempestade que o rachou, e por que alguém 
 silêncio. Junte as 6, acenda as 14 almas e o final verdadeiro ganha um **epílogo**: o Sineiro
 diz o próprio nome.
 
+E há um lado que a cripta esqueceu: depois da última memória, a **fenda** do Ossuário acorda
+e leva ao **Avesso**, onde caíram o último dobre do sino e o seu badalo. Lá a **Sombra do
+Sineiro** — o silêncio que ele mesmo fez — espera os **3 dobres perdidos**. Com o badalo nas
+mãos, a Vela pode fazer mais do que acender o altar: pode **consertar o sino**.
+
 <table>
   <tr>
     <td align="center" width="50%">
@@ -314,12 +382,14 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 (no celular), colisão com paredes, árvores, túmulos, estantes, pilares e a água do Poço.
 
 <p align="center">
-  <img src="assets/mundo-completo.png" alt="O mundo inteiro do CRYPTBOUND: 64x48 tiles, 12 regiões, portas, lago, catacumbas e altar" width="860">
+  <img src="assets/mundo-completo.png" alt="O mundo inteiro do CRYPTBOUND: 64x48 tiles, 12 regiões da cripta, portas, lago, catacumbas e altar" width="860">
 </p>
 
-- **12 regiões** interligadas sem telas de fase: Cemitério, Túmulo Secreto, Bosque Secreto,
+- **12 regiões** da cripta interligadas sem telas de fase: Cemitério, Túmulo Secreto, Bosque Secreto,
   Salão das Velas, Biblioteca Morta, Praça das Velas, Poço das Almas, Santuário,
   Antecâmara, Trono do Guardião e, debaixo do Poço, **Catacumbas** e **Ossuário**
+- **+1 dimensão**: o **Avesso** (38×14 tiles), do outro lado da fenda do Ossuário, com
+  câmera e mapa próprios — veja a [novidade da v0.7.0](#-novidade-da-v070--o-avesso)
 - **Atalho destravável**: a alavanca no fundo das Catacumbas sobe o portão que dá direto
   no Cemitério
 - **Segredos**: um bosque escondido ao norte do Salão e uma **parede falsa** no Túmulo
@@ -426,7 +496,7 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 ## 👻 Personagens
 
 <p align="center">
-  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela parada e andando, Fantasma, Guardião e suas fases, Vela Anciã, Bibliotecário, Ferreiro, Coveiro e Eco" width="820">
+  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela parada e andando, Fantasma, Guardião e suas fases, Vela Anciã, Bibliotecário, Ferreiro, Coveiro, Eco, Reflexo e Sombra do Sineiro" width="820">
 </p>
 
 | Personagem | Quem é |
@@ -437,14 +507,16 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 | 📚 **Bibliotecário** | Guarda a Biblioteca Morta e conhece o segredo do Santuário |
 | 🔨 **Ferreiro de Ossos** | Espera na Antecâmara e sabe do que o Guardião tem medo |
 | ⚰️ **Coveiro** | Cava no Cemitério há cem anos; lembra do tempo em que o sino tocava |
-| 👻 **Eco** | Um fantasminha no Ossuário que só repete pedaços do que ouviu — preste atenção |
+| 👻 **Eco** | Um fantasminha no Ossuário que só repete pedaços do que ouviu — preste atenção (e olhe a fenda atrás dele) |
+| 🌑 **Sombra do Sineiro** | Vive no centro do Avesso: um capuz com olhos e a corda do sino. É o silêncio que o Sineiro fez, e guarda o badalo |
+| 🪞 **Reflexos** | Fantasmas-espelho do Avesso, pálidos e rachados. Andam ao contrário da Vela e voltam para casa quando ela para |
 | 👻 **Fantasmas famintos** | Vagueiam pelas regiões e perseguem devagar — ataque com a chama (BtnA) para libertá-los; às vezes deixam um coração |
 | 🩸 **Fantasmas de sangue** | Invocados pelo Guardião a cada golpe que ele sofre; mais rápidos e insistentes |
 
 ## 🔑 Itens e segredos
 
 <p align="center">
-  <img src="assets/itens.png" alt="Ficha de itens e cenário: chama, chaves, memória, porta, altar, espinhos, baú, coração, vela, alavanca, portão, túmulo, catacumbas e ossuário" width="820">
+  <img src="assets/itens.png" alt="Ficha de itens e cenário: chama, chaves, memória, porta, altar, espinhos, baú, coração, vela, alavanca, portão, túmulo, catacumbas, ossuário, fenda e dobre perdido" width="820">
 </p>
 
 - **14 chamas das almas** escondidas pelo mundo — atrás de árvores, numa ilha do Poço,
@@ -456,6 +528,7 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 - **3 baús**: dois **corações extras** (vida máxima 3 → 5) e a **bota de osso** (anda mais rápido)
 - **Corações** que os fantasmas às vezes deixam cair quando você está ferida
 - **6 Memórias do Sineiro** (pergaminhos com fita vermelha) — releia no mapa, BtnB duas vezes
+- **Fenda do Eco** (portal) no Ossuário e **3 dobres perdidos** no Avesso; o **badalo** carrega a chama mais rápido
 - **Alavanca** nas Catacumbas: abre o **portão** do atalho para o Cemitério
 - **Velas acesas** pelo caminho marcam o **ponto de renascer** (halo âmbar pulsando)
 - **Espinhos** e fantasmas custam vidas — você renasce na última vela acesa
@@ -475,6 +548,8 @@ como "Objetivo" (no mapa, BtnB):
 6. **Derrote o Guardião** no trono: fuja da investida e golpeie quando ele estiver tonto
 7. **Leve as almas ao altar** do trono. Com as **14**, o final é o verdadeiro. Com as
    14 almas **e as 6 memórias**, vem o epílogo
+8. **Extra**: com a Memória 6 lida, entre na fenda do Ossuário, junte os 3 dobres no
+   Avesso e leve-os à Sombra. Com o **badalo** e as 14 almas, o altar dá o **final do sino**
 
 Sem pressa: os **degraus no sul do Poço** descem para o **Ossuário** e as **Catacumbas**.
 Lá embaixo há duas memórias e a **alavanca** que abre o atalho para o Cemitério.
@@ -495,7 +570,8 @@ Lá embaixo há duas memórias e a **alavanca** que abre o atalho para o Cemité
 | Antecâmara | 1 | Baú de **coração extra**, **Memória 4**, Ferreiro de Ossos, placa, 1 fantasma |
 | Trono do Guardião | 2 | O Guardião, o altar, 1 fantasma |
 | Catacumbas | 0 | **Memória 5**, **alavanca** do portão, 1 fantasma |
-| Ossuário | 0 | **Memória 6**, Eco, placa, 1 fantasma |
+| Ossuário | 0 | **Memória 6**, Eco, placa, 1 fantasma e a **Fenda do Eco** (abre com a Memória 6) |
+| O Avesso | 0 | **3 dobres perdidos** (norte, sul e leste), 3 Reflexos, a **Sombra do Sineiro** (dá o **badalo**) |
 
 As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 no capítulo 3.
 
@@ -512,6 +588,8 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
 | **Morte** | Você renasce na última vela acesa que tocou, com a vida cheia. Sem checkpoint, renasce na entrada do capítulo. O save conta as mortes |
 | **Fantasmas comuns** | Vagueiam em volta de casa e perseguem quando a Vela chega a ~62 px. São bem mais lentos que ela, que fica ainda mais rápida com a bota de osso |
 | **Fantasmas de sangue** | O Guardião invoca 1 a cada golpe que leva. São mais rápidos e perseguem de mais longe (~120 px) |
+| **Reflexos** (Avesso) | Copiam cada passo da Vela espelhado na horizontal: ela vai à direita, eles vão à esquerda. Parada, eles voltam devagar para casa. Fora do Avesso ficam congelados |
+| **Badalo** | Recompensa da Sombra: carga cheia em 0,42 s em vez de 0,65 s e explosão de ~50 px em vez de ~42 px |
 
 **O Guardião**, passo a passo:
 
@@ -527,16 +605,16 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
 ## 🖥️ HUD, mapa, diário e memórias
 
 - **HUD** (no alto, à esquerda): corações cheios e vazios, `almas N/14`, as chaves que
-  você já tem (a de pedra em osso, a do silêncio em ouro) e a bota de osso. À direita
+  você já tem (a de pedra em osso, a do silêncio em ouro), a bota de osso e o badalo. À direita
   fica a **bateria**. Na luta, aparece embaixo a barra do **GUARDIÃO**
 - **Avisos** curtos aparecem no meio do alto da tela: nome da região ao entrar, item
   pego, porta trancada, "Fantasma libertado!"
 - **Mapa** (segure A+B, ou START no celular): o mundo em 3 px por tile, rolando sozinho
   até a Vela. Regiões não visitadas ficam no escuro, e a região atual tem um contorno
   pulsando. A legenda mostra alma, chave, baú, memória, vela (ponto de renascer) e você,
-  com os contadores de almas e memórias embaixo
+  com os contadores de almas e memórias embaixo. No Avesso, o mapa mostra só o Avesso, com moldura violeta, os dobres e `D n/3`
 - **Diário da Vela** (BtnB no mapa): capítulo atual; almas, chaves e baús; vida máxima,
-  bota e segredos achados; tempo de jogo e mortes; regiões e memórias encontradas; e o **objetivo** do momento
+  bota e segredos achados; tempo de jogo e mortes; regiões, memórias e dobres encontrados; e o **objetivo** do momento
 - **Memórias** (BtnB no diário): as 6 páginas do Sineiro, com as que faltam marcadas como
   vazias. BtnB passa para a próxima, A volta ao jogo
 
@@ -655,13 +733,14 @@ composto em `scripts/gen_music.py` (fonte única das notas):
 | 👑 **Tensão do Guardião** | perto do trono/Guardião: pedal em ré, coração e trítono distante |
 | 📖 **Cutscene** | caixa de música sombria nos diálogos de capítulo |
 | 🌅 **Final** | amanhecer em ré maior ao acender o altar |
+| 🌀 **Avesso** | no Avesso: a melodia da exploração ao contrário e invertida, sino agudo e pulso duas oitavas abaixo |
 | ✨ **Fanfarras** | alma reacendida, chave, segredo descoberto, capítulo novo, morte e **Guardião vencido** (ré menor → ré maior) |
 
 E SFX em sequências no mesmo padrão: passos alternados, virar, ataque de chama,
 fantasma libertado, dano, diálogo (tom muda por personagem/linha), placa, porta
 trancada rangendo, porta abrindo com a chave, altar negado, mapa e menu — e, na v0.4.0,
 baú, coração, chama carregada, explosão, aviso da investida do Guardião, vela acesa
-(checkpoint) e o **sino da torre** do final verdadeiro.
+(checkpoint) e o **sino da torre** do final verdadeiro — e, na v0.7.0, o **portal** e o **dobre** pego.
 As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
 **Volume** no menu em 4 níveis: mudo, baixo, médio e alto.
 
@@ -670,7 +749,7 @@ As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
 | Capítulo | Regiões |
 |---|---|
 | **1 · O Despertar** | Cemitério, Túmulo Secreto, Bosque Secreto e Salão das Velas |
-| **2 · Além da Porta de Pedra** | Praça das Velas, Biblioteca Morta, Poço das Almas, Santuário, Catacumbas e Ossuário |
+| **2 · Além da Porta de Pedra** | Praça das Velas, Biblioteca Morta, Poço das Almas, Santuário, Catacumbas, Ossuário e, pela fenda, o Avesso |
 | **3 · O Guardião** | Antecâmara e Trono do Guardião |
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
@@ -683,9 +762,9 @@ O progresso fica na memória interna do M5StickS3 (NVS), sem cartão:
   a alavanca, ao entrar numa região nova ou num capítulo, ao renascer, nos finais, ao mudar
   volume ou Wi-Fi, e a cada 2 minutos de jogo
 - **O que salva**: posição exata e direção da Vela, almas, chaves, baús, memórias, portão
-  do atalho, segredos, modo festa, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
+  do atalho, segredos, dobres, badalo, modo festa, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
   tempo de jogo, mortes, volume e Wi-Fi
-- **Saves antigos**: os das versões 0.1 a 0.4 continuam valendo. O jogo migra o que existe
+- **Saves antigos**: os das versões 0.1 a 0.6 continuam valendo. O jogo migra o que existe
   e começa do zero só o que é novo. Valores corrompidos são corrigidos ao carregar
 - **Começar de novo**: menu → **Novo jogo** pede um segundo BtnA antes de apagar.
   **Continuar** volta exatamente de onde você parou
@@ -722,7 +801,8 @@ região e do altar seguindo a ordem das chaves, save v3 e migração de saves an
 carregado, as fases do Guardião (sem nunca sair do trono), baús, checkpoints, corações,
 o protocolo do controle web (batimento, pacotes atrasados), a história (prólogo → capítulo 1,
 memórias, alavanca e portão, epílogo, Catacumbas só com a chave de pedra), os 7 segredos
-(o patinho nunca sai da água) e ~60 mil quadros do `loop()`
+(o patinho nunca sai da água), o Avesso (só se chega pela fenda, fenda trancada sem a
+Memória 6, Reflexos espelhados, dobres, badalo, final do sino) e ~60 mil quadros do `loop()`
 com entradas aleatórias — além de medir **todo texto desenhado** para pegar frases que
 vazariam da tela de 240×135. Roda no CI com AddressSanitizer/UBSan.
 CI verde não é teste no aparelho: brilho, som e desempenho reais só no M5StickS3.

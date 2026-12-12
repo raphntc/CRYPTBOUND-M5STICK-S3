@@ -111,7 +111,10 @@ def main():
         "cutscene-cap3", "final", "final-verdadeiro", "epilogo", "mapa",
         "mapa-catacumbas", "diario", "memorias",
         "segredo-gato", "segredo-patinho", "segredo-lapide",
-        "segredo-festa-menu", "segredo-festa", "segredo-danca"]
+        "segredo-festa-menu", "segredo-festa", "segredo-danca",
+        # v0.7.0: o Avesso
+        "fenda-dormindo", "fenda", "avesso-chegada", "avesso", "avesso-dobre",
+        "avesso-sombra", "mapa-avesso", "final-sino"]
     for n in screens:
         save(frame(n), n + ".png")
 
@@ -127,6 +130,9 @@ def main():
     # mundo inteiro, tiles de verdade (64x48 tiles = 1024x768)
     frame("mundo-completo").save(ASSETS / "mundo-completo.png")
     print("assets/mundo-completo.png")
+    # o Avesso inteiro (40x16 tiles = 640x256), com a tinta da outra dimensao
+    frame("mundo-avesso").save(ASSETS / "mundo-avesso.png")
+    print("assets/mundo-avesso.png")
 
     # fichas: cartas 56x56 desenhadas pelo firmware, montadas aqui
     def sheet(title, cards, name):
@@ -157,6 +163,8 @@ def main():
         ("ferreiro", "FERREIRO", "de Ossos, na Antecamara"),
         ("coveiro", "COVEIRO", "no Cemiterio"),
         ("eco", "ECO", "o menino do Ossuario"),
+        ("reflexo", "REFLEXO", "anda espelhado (Avesso)"),
+        ("sombra", "SOMBRA DO SINEIRO", "guarda o badalo"),
     ], "personagens.png")
 
     sheet("Itens, segredos e cenario", [
@@ -175,6 +183,8 @@ def main():
         ("tumulos", "TUMULO", "lapide, cruz ou obelisco"),
         ("catacumba", "CATACUMBAS", "caixoes nas paredes"),
         ("estatua", "OSSUARIO", "anjos sem rosto"),
+        ("portal", "FENDA DO ECO", "portal para o Avesso"),
+        ("dobre", "DOBRE PERDIDO", "3 no Avesso"),
     ], "itens.png")
     shutil.rmtree(raw, ignore_errors=True)
     mockups()

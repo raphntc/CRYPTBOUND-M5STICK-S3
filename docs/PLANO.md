@@ -5,7 +5,33 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.6.0 — 2026-12-12, segredos)
+## Estado atual (v0.7.0 — 2026-12-12, o Avesso)
+
+A v0.7.0 atende ao pedido "adicione portal pra outra dimensão, pense em uma
+história que combinaria":
+
+- [x] História: o último dobre do sino rachado caiu por uma fenda no
+  **Avesso**, levando o badalo junto (o mesmo da Memória 6)
+- [x] **Fenda do Eco** (tile `Q`) no Ossuário: dorme até a Memória 6, depois
+  teletransporta nos dois sentidos (som, tremor, checkpoint e save)
+- [x] Mundo passa a 64×64: linhas 48..63 são o Avesso (38×14 andável), região
+  13, separado da cripta por parede — só se chega pela fenda (testado)
+- [x] Câmera, mapa (moldura violeta, `D n/3`) e trilha (`SONG_AVESSO`,
+  retrógrado invertido da exploração) por dimensão; filtro de cor no
+  framebuffer (vermelho ↔ azul + véu violeta) com a Vela e os dobres fora do
+  filtro; poeira que sobe
+- [x] **Reflexos**: fantasmas-espelho (x ao contrário, y igual ao passo da
+  Vela), só ativos no Avesso
+- [x] 3 **dobres perdidos** e a **Sombra do Sineiro** (NPC 6), que troca os
+  dobres pelo **badalo** (carga 0,65 → 0,42 s, explosão 42 → 50 px)
+- [x] Terceiro final: **Final do sino** (14 almas + badalo)
+- [x] Save continua v3 (chaves novas "dobres" e "badalo", padrão 0)
+- [x] SFX `PORTAL` e `DOBRE`; imagens do Avesso no README; cenas do portal e
+  dos Reflexos no trailer (74 s)
+- [x] Testes do Avesso (alcance só pelo portal, espelho, dobres, badalo,
+  save, final)
+
+### v0.6.0 — segredos
 
 - [x] 7 easter eggs contados no Diário (`Segredos N/7`), salvos em NVS:
   Fuligem, o gato da Biblioteca (9 carinhos enchem a vida), patinho de
