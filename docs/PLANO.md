@@ -5,7 +5,32 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.7.0 — 2026-12-12, o Avesso)
+## Estado atual (v0.8.0 — 2026-12-12, o mundo inverso)
+
+A v0.8.0 atende aos pedidos "seria o mundo inverso" e "faz algo sombrio no
+mundo inverso":
+
+- [x] O Avesso vira a cripta inteira espelhada (64×48, linhas 48..95 do
+  mapa), calculada em `tileAt` a partir da cripta: portas, portão e parede
+  falsa abertos; altar vira o **altar negro** (`Y`); alavanca vira ossos
+- [x] 3 fendas (Ossuário, Cemitério, Praça); cada uma leva ao próprio reflexo
+  `(x, y) <-> (63 - x, y ± 48)`; chegada em cima da fenda sem voltar na hora;
+  testado que nenhuma fenda abre atalho na cripta
+- [x] Escuridão: luz com borda suave em volta da Vela, velas negras, fendas,
+  dobres e da explosão; o resto quase em breu (mesma passada da tinta)
+- [x] Tiles sombrios: árvores brancas com corvos, covas abertas, anjos
+  chorando sangue, velas negras, mãos de osso, marcas de unha; olhos que
+  piscam no escuro; chama negra no reflexo de cada alma acesa
+- [x] **O Mudo**: acorda no primeiro dobre, caça atravessando paredes,
+  coração da Vela, luz encolhendo e borda vermelha; não morre, recua da
+  chama cheia; some com o badalo (cena "O MUDO")
+- [x] Nomes das regiões e 3 placas do Avesso ao contrário; névoa do mapa
+  por reflexo de região (chave nova "avvis" no save v3)
+- [x] Saves da v0.7.0 dentro do Avesso antigo voltam para um lugar andável
+- [x] SFX `HEARTBEAT` e `MUDO`; imagens novas; trailer com a cena do Mudo
+  (82 s)
+
+### v0.7.0 — o Avesso
 
 A v0.7.0 atende ao pedido "adicione portal pra outra dimensão, pense em uma
 história que combinaria":

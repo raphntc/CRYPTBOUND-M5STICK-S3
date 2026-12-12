@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.7.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.8.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -64,6 +64,12 @@
 //  dobres perdidos, os Reflexos (fantasmas que andam espelhados) e a
 //  Sombra do Sineiro, que devolve o badalo. Com ele a carga da chama
 //  fica mais rapida e o final verdadeiro ganha o sino inteiro.
+//  v0.8.0 (o mundo inverso): o Avesso vira a cripta inteira espelhada
+//  (leste <-> oeste), escura, com luz so em volta da Vela e das velas
+//  negras. O que e trancado em cima esta aberto embaixo. Tres fendas
+//  ligam cada lugar ao seu reflexo; placas e nomes do Avesso se leem ao
+//  contrario; olhos piscam no escuro; e o Mudo, tudo o que o sino nao
+//  disse, caca a Vela atravessando paredes depois do primeiro dobre.
 // ============================================================
 
 #include <M5Unified.h>
@@ -104,12 +110,11 @@ static const int SCR_W = 240;
 static const int SCR_H = 135;
 static const int TILE = 16;
 static const int MAP_W = 64;
-static const int MAP_H = 64;   // v0.7.0: linhas 48..63 = o Avesso
+static const int MAP_H = 96;   // v0.8.0: linhas 48..95 = o Avesso
 static const int CRYPT_H = 48; // a cripta (v0.5.0: +Catacumbas e Ossuario)
-static const int AV_Y0 = 48;   // primeira linha do Avesso
-static const int AV_W = 40;    // colunas usadas pelo Avesso
+static const int AV_Y0 = 48;   // primeira linha do Avesso (a cripta espelhada)
 static const int WORLD_W = MAP_W * TILE;   // 1024
-static const int WORLD_H = MAP_H * TILE;   // 768
+static const int WORLD_H = MAP_H * TILE;   // 1536
 static const int N_ZONES = 3;
 static const int N_REGIONS = 13;
 static const int TOTAL_FLAMES = 14;
@@ -120,7 +125,7 @@ static const int N_WANDER = 10;
 static const int ECO_FIRST = 13;   // Reflexos do Avesso (v0.7.0)
 static const int N_ECOS = 3;
 static const int N_NPCS = 6;      // v0.7.0: +Sombra do Sineiro
-static const int N_SIGNS = 5;
+static const int N_SIGNS = 8;      // v0.8.0: +3 placas do Avesso
 static const int N_PAGES = 6;      // memorias do Sineiro (v0.5.0)
 static const int MAX_PART = 48;
 static const int MAX_PICKUP = 4;
@@ -170,8 +175,10 @@ static const uint16_t C_TRUNK  = RGB565(46, 35, 28);
 //  v0.5.0: b ossos no chao   w teia   x lapide quebrada   k caixao
 //          S estatua   T tocha na parede   L alavanca
 //          G portao do atalho (abre com a alavanca das catacumbas)
-//  v0.7.0: Q portal (Fenda do Eco <-> o Avesso, linhas 48..63)
-static const char* WORLD[MAP_H] = {
+//  v0.7.0: Q fenda (portal para o Avesso)
+//  v0.8.0: o Avesso (linhas 48..95) nao esta escrito aqui: e esta mesma
+//  cripta lida de tras para frente (ver tileAt), com Y = altar negro
+static const char* WORLD[CRYPT_H] = {
   "#################################################T########T#####",
   "#,,,,,,,,,,,,,#,,,,,,#w............w#w.......#........#........#",
   "#,............#,,,,,,#..............#........#........#........#",
@@ -188,7 +195,7 @@ static const char* WORLD[MAP_H] = {
   "#,,,,,,+,,,#######o###,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
   "#,,,,,,+,,,#w.......w#,,,,,,,+,,,,,,,,,,+,,,,#.....w..T........#",
   "#,,A,,,+,,,#.........#,,,,,,,+,,,,,,,,,,+,,,,#...t....#........#",
-  "#,,,,,,+,A,#.C.....C.#,,A,,,,+,,,,,,,,,,+,A,,#........#.S......#",
+  "#,,,,,,+,A,#.C.....C.#,,A,,,,+,,,,,,,,Q,+,A,,#........#.S......#",
   "#,,,,A,+,,,#......t..#,,,,,x,+,,,,,,,,,,+,,,,#........#........#",
   "#,,,,,,+,b,#.........#,,,t,,,+,,,,,,,,,,+,,,,#........#........#",
   "#,,,,,,+^^,#.C.....C.#,,,,,,,+,,,,,,,,,,+,,,,#........o.....C..#",
@@ -198,7 +205,7 @@ static const char* WORLD[MAP_H] = {
   "#,,,,,,,,,,#.........#,,,,,,,,,S,,+,,S,,,t,,,#........#........#",
   "#,,,,,,,,,,#.........#,,,,A,,,,,,,+,,,,,,,,,,#....^^..#.S......#",
   "#,,,,,,,,,,#.C.....C.#,,,,,,,,^^,,+,b,,,,,,A,#........#........#",
-  "#,,A,,,,,,,#.........#,,,,,,,,,,,,+,,,,^,,,,,#........T........#",
+  "#,,A,,,,Q,,#.........#,,,,,,,,,,,,+,,,,^,,,,,#........T........#",
   "#,,,,,,,t,,#...b.....#............+.........w#.b....t.#........#",
   "#,,,,S,,,,,#.C.t...C.#.....~~~~~~~=~~~~~~~...#........#........#",
   "#,,,,,,,,,,#.........#.....~~~~~~.=.~~~~~~...#........#........#",
@@ -220,23 +227,6 @@ static const char* WORLD[MAP_H] = {
   "#w.P.....P.....P.....P.....P....wP#.........S.......Sb.........#",
   "####k###k###k###k###k###k###k###k##.x......b......x..........xw#",
   "#############################################T#########T########",
-  // ---- v0.7.0: O Avesso (outra dimensao; so se chega pelo portal) ----
-  "################################################################",
-  "##################w....#########################################",
-  "#w......######T###.....###T######x....w#########################",
-  "#.......###...................###......#########################",
-  "#.S...S.###.P..~~~~~=~~~~~..P.###......#########################",
-  "#.......###....~~~~~=~~~~~....###.^^^^.#########################",
-  "#.......###....~~.......~~.b..###......#########################",
-  "#..Q...........==.......==.............#########################",
-  "#..............==.......==.............#########################",
-  "#.......###..b.~~.......~~....###......#########################",
-  "#.S...S.###....~~~~~=~~~~~....###.^^^^.#########################",
-  "#.......###.P..~~~~~=~~~~~..P.###......#########################",
-  "#.......###...................###......#########################",
-  "#w......##########.^.^.##########x....w#########################",
-  "##################....w#########################################",
-  "################################################################",
 };
 
 static const Region REGIONS[N_REGIONS] = {
@@ -254,8 +244,9 @@ static const Region REGIONS[N_REGIONS] = {
   // v0.5.0: debaixo do poco (pertencem ao capitulo 2)
   {"Catacumbas",          1, 39, 34, 46, 1},
   {"Ossuario",           35, 39, 62, 46, 1},
-  // v0.7.0: a outra dimensao (capitulo 2, como o Ossuario de onde se entra)
-  {"O Avesso",            1, 49, 38, 62, 1},
+  // v0.7.0: a outra dimensao (capitulo 2, como o Ossuario de onde se entra);
+  // v0.8.0: a cripta inteira espelhada, das linhas 48 a 95
+  {"O Avesso",            0, 48, 63, 95, 1},
 };
 static const int REGION_AVESSO = 12;
 static const char* ZONE_TITLE[N_ZONES] = {
@@ -387,13 +378,26 @@ static const Script SC_LEVER = SCRIPT("ALAVANCA", TALE_LEVER);
 // para o Avesso, uma cripta do lado de dentro do som, onde a luz e
 // escura e o silencio grita. O badalo da memoria 6 caiu junto. La vive
 // a Sombra do Sineiro: o pedaco de Osmar que escolheu calar o sino.
+// v0.8.0: o Avesso e a propria cripta vista de dentro do espelho, sem
+// nenhuma chama: o leste virou oeste, as velas sao negras, as covas
+// estao abertas. E tudo o que o sino nao disse ganhou corpo: o Mudo.
 static const char* const TALE_PORTAL[] = {
   "VELA: A fenda... respira.",
-  "Do outro lado tudo e avesso:",
-  "a luz e escura, o silencio grita.",
+  "E a cripta. Mas do avesso:",
+  "o leste virou oeste,",
+  "as velas sao negras, e escuro.",
   "ECO: ...os dobres calados caem...",
   "VELA: E o badalo caiu junto.",
   "VELA: Tres dobres. Vou acha-los.",
+};
+static const char* const TALE_MUDO[] = {
+  "VELA: Tem alguem ali no escuro.",
+  "Sem boca. Sem rosto. Sem som.",
+  "ECO: ...tudo o que o sino calou...",
+  "...virou ele... o Mudo...",
+  "VELA: Minha chama nao o apaga.",
+  "Mas cheia, ela o empurra.",
+  "VELA: Nao pare de andar.",
 };
 static const char* const TALE_BADALO[] = {
   "SOMBRA: Voce trouxe os dobres.",
@@ -402,17 +406,27 @@ static const char* const TALE_BADALO[] = {
   "mais tocar o sino rachado.",
   "VELA: Toque inteiro, entao.",
   "SOMBRA: ...leve. E me perdoe.",
+  "SOMBRA: Ouca. O Mudo parou.",
 };
 static const Script SC_PORTAL = SCRIPT("O AVESSO", TALE_PORTAL);
+static const Script SC_MUDO = SCRIPT("O MUDO", TALE_MUDO);
 static const Script SC_BADALO = SCRIPT("O BADALO", TALE_BADALO);
-// portal 0 = Fenda do Eco (Ossuario), 1 = volta (Avesso); tiles 'Q'
-static const int8_t PORTAL_TILE[2][2] = {{57, 44}, {3, 55}};
-static const int PORTAL_PAGE = 5;       // abre depois da memoria 6 (o badalo)
-// dobres perdidos: sons do sino que cairam no Avesso
+// fendas (tiles 'Q' da cripta): 0 = Fenda do Eco (Ossuario), 1 =
+// Cemiterio, 2 = Praca. Cada uma leva ao proprio reflexo no Avesso,
+// (x, y) <-> (63 - x, y + 48), e o reflexo tambem e uma fenda.
+static const int N_PORTALS = 3;
+static const int8_t PORTAL_TILE[N_PORTALS][2] = {{57, 44}, {8, 26}, {38, 16}};
+static const int PORTAL_PAGE = 5;       // abrem depois da memoria 6 (o badalo)
+// dobres perdidos: sons do sino que cairam no Avesso (nos reflexos do
+// tumulo da chave de pedra, do santuario e da alavanca)
 static const int N_DOBRES = 3;
-static const int8_t DOBRE_TILE[N_DOBRES][2] = {{20, 49}, {20, 62}, {37, 55}};
+static const int8_t DOBRE_TILE[N_DOBRES][2] = {{53, 51}, {23, 51}, {62, 91}};
 // Reflexos: fantasmas que andam espelhados (lado oposto ao da Vela)
-static const int8_t ECO_HOME[N_ECOS][2] = {{20, 51}, {20, 60}, {35, 55}};
+static const int8_t ECO_HOME[N_ECOS][2] = {{37, 70}, {29, 83}, {43, 91}};
+// o Mudo (v0.8.0): acorda com o primeiro dobre e caca a Vela pelo
+// Avesso atravessando paredes; nao morre, a chama cheia o empurra
+static const int8_t MUDO_LAIR[4][2] = {{2, 50}, {61, 50}, {2, 93}, {61, 93}};
+static const float MUDO_V = 0.72f, MUDO_V_FAR = 1.35f;   // longe da tela, corre
 static const unsigned long CHARGE_MS = 650, CHARGE_BADALO_MS = 420;
 
 // alavanca das catacumbas (tile 'L')
@@ -518,12 +532,12 @@ static const NpcDef NPCS[N_NPCS] = {
     "...o badalo... entre os ossos...",
     "...a alavanca... a oeste...",
     "...o portao... o portao..."}},
-  // v0.7.0: no estrado do Avesso
-  {20, 55, "SOMBRA DO SINEIRO",
-   {"SOMBRA: Shhh. Aqui o som cai.",
-    "Tres dobres do sino se perderam",
-    "pelo Avesso. Traga os tres",
-    "e eu te devolvo o que guardo."}},
+  // v0.7.0; v0.8.0: ao lado do altar negro, no reflexo do trono
+  {4, 68, "SOMBRA DO SINEIRO",
+   {"SOMBRA: Shhh. Ele te ouve.",
+    "Tres dobres cairam no Avesso.",
+    "Traga os tres antes que o Mudo",
+    "apague a sua chama."}},
 };
 static const SignDef SIGNS[N_SIGNS] = {
   {5, 19, "PLACA DO CEMITERIO",
@@ -552,6 +566,22 @@ static const SignDef SIGNS[N_SIGNS] = {
     "que tocaram antes de Osmar.\"",
     "Uma alavanca a oeste abre",
     "o portao do cemiterio."}},
+  // v0.8.0: placas do Avesso (o titulo se le ao contrario)
+  {58, 67, "OIRETIMEC",
+   {"\"Aqui dormem os que",
+    "nunca foram acesos.\"",
+    "As letras estao do",
+    "lado errado da pedra."}},
+  {40, 67, "ACARP",
+   {"\"Cada vela acesa la em cima",
+    "e uma vela negra aqui.\"",
+    "Algo anda sem fazer som.",
+    "Nao pare de andar."}},
+  {27, 89, "OIRAUSSO",
+   {"\"O sino calou um grito.",
+    "O grito ficou com fome.\"",
+    "Nao deixe que ele",
+    "encoste na sua chama."}},
 };
 // NPCs reagem ao progresso (v0.4.0): falas depois da chave/almas
 static const char* NPC_AFTER[N_NPCS][4] = {
@@ -576,7 +606,7 @@ static const char* NPC_AFTER[N_NPCS][4] = {
    "...do outro lado... avesso...",
    "...o sino... canta de novo..."},
   {"SOMBRA: O badalo e seu agora.",
-   "Com ele a sua chama junta",
+   "O Mudo dorme. A chama junta",
    "mais depressa. Acenda as 14",
    "e o sino toca inteiro."},
 };
@@ -637,6 +667,14 @@ static uint8_t dobresMask = 0;              // dobres achados no Avesso (v0.7.0)
 static bool hasBadalo = false;              // badalo devolvido pela Sombra
 static float stepDx = 0, stepDy = 0;        // passo da Vela (os Reflexos espelham)
 static bool inAvesso();                     // (definida junto do mapa)
+static bool boxFree(float cx, float cy);
+static void hitMudo(float fromX, float fromY, bool nova);
+static uint16_t avVisitedMask = 0;          // reflexos ja visitados (v0.8.0)
+static int8_t curAvRegion = -1;             // reflexo onde a Vela esta
+// o Mudo (v0.8.0): nao e um fantasma comum, tem estado proprio
+static float mudoX = -1, mudoY = -1;
+static bool mudoOn = false;                 // ja apareceu desde que a Vela chegou
+static unsigned long mudoStunUntil = 0, mudoGoneUntil = 0, mudoBeatMs = 0;
 // dialogo generico (NPC, placa, memoria, cenas curtas)
 static const char* dlgTitle = nullptr;
 static const char* const* dlgLines = nullptr;
@@ -1169,7 +1207,7 @@ static const SongDef SONGS[SONG_COUNT] = {
   {EV_FAN_DEATH, 5, 320, 16, false},  // FAN_DEATH
   {EV_FAN_BOSS, 10, 180, 16, false},  // FAN_BOSS
 };
-enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_PORTAL, SFX_DOBRE, SFX_COUNT };
+enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_PORTAL, SFX_DOBRE, SFX_HEARTBEAT, SFX_MUDO, SFX_COUNT };
 static const SfxNote SFXN_STEP_A[] = {{0,147,45,1}};
 static const SfxNote SFXN_STEP_B[] = {{0,131,45,1}};
 static const SfxNote SFXN_TURN[] = {{0,440,35,1},{35,587,45,1}};
@@ -1200,6 +1238,8 @@ static const SfxNote SFXN_PURR[] = {{0,147,90,1},{110,147,90,1},{220,165,120,1}}
 static const SfxNote SFXN_PARTY[] = {{0,587,60,1},{60,740,60,1},{120,880,60,1},{180,1175,160,6},{180,1480,160,1}};
 static const SfxNote SFXN_PORTAL[] = {{0,1175,70,1},{60,831,70,6},{120,587,70,1},{180,415,70,6},{240,294,260,1},{240,1175,260,6}};
 static const SfxNote SFXN_DOBRE[] = {{0,294,500,6},{0,440,500,1},{40,587,380,1}};
+static const SfxNote SFXN_HEARTBEAT[] = {{0,73,70,1},{150,73,90,1}};
+static const SfxNote SFXN_MUDO[] = {{0,104,420,1},{0,110,420,6},{200,73,500,1}};
 static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_STEP_A, 1, 45},  // STEP_A
   {SFXN_STEP_B, 1, 45},  // STEP_B
@@ -1231,6 +1271,8 @@ static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_PARTY, 5, 340},  // PARTY
   {SFXN_PORTAL, 6, 500},  // PORTAL
   {SFXN_DOBRE, 3, 500},  // DOBRE
+  {SFXN_HEARTBEAT, 2, 240},  // HEARTBEAT
+  {SFXN_MUDO, 3, 700},  // MUDO
 };
 // [MUSIC-TABLES-END]
 
@@ -1403,6 +1445,8 @@ static void saveProgress() {
   // v0.7.0
   prefs.putUChar("dobres", dobresMask);
   prefs.putBool("badalo", hasBadalo);
+  // v0.8.0
+  prefs.putUShort("avvis", avVisitedMask);
   prefs.end();
 }
 static void loadProgress() {
@@ -1441,12 +1485,13 @@ static void loadProgress() {
     partyMode = prefs.getBool("party", false);
     dobresMask = prefs.getUChar("dobres", 0) & ((1u << N_DOBRES) - 1);
     hasBadalo = prefs.getBool("badalo", false);
+    avVisitedMask = prefs.getUShort("avvis", 0) & ((1u << REGION_AVESSO) - 1);
   } else {  // v0.3 ou antes: o som ON/OFF vira volume medio/mudo
     volumeLvl = soundOn ? 2 : 0;
     chestsMask = 0; hasBoot = false; maxLives = 3;
     deaths = 0; playSeconds = 0; cpX = cpY = -1; finishedTrue = false;
     pagesMask = 0; gateOpen = false; eggsMask = 0; partyMode = false;
-    dobresMask = 0; hasBadalo = false;
+    dobresMask = 0; hasBadalo = false; avVisitedMask = 0;
   }
   prefs.end();
   if (unlockedZone >= N_ZONES) unlockedZone = N_ZONES - 1;
@@ -1459,6 +1504,13 @@ static void loadProgress() {
   }
   if (cpX < TILE || cpX > WORLD_W - TILE || cpY < TILE || cpY > WORLD_H - TILE)
     cpX = cpY = -1;
+  // v0.8.0: o Avesso mudou de forma; quem salvou dentro de uma parede
+  // (o Avesso pequeno da v0.7.0) volta para um lugar que anda
+  if (!boxFree(px, py)) {
+    px = ZONE_SPAWN[0][0] * TILE + TILE / 2;
+    py = ZONE_SPAWN[0][1] * TILE + TILE / 2;
+  }
+  if (cpX > 0 && !boxFree(cpX, cpY)) cpX = cpY = -1;
 }
 static void resetProgress() {  // novo jogo: zera tudo menos som/Wi-Fi
   flamesMask = 0; keysMask = 0; visitedMask = 0;
@@ -1469,6 +1521,7 @@ static void resetProgress() {  // novo jogo: zera tudo menos som/Wi-Fi
   pagesMask = 0; gateOpen = false;
   eggsMask = 0; catPets = 0;   // o modo festa fica (e uma preferencia)
   dobresMask = 0; hasBadalo = false;
+  avVisitedMask = 0; curAvRegion = -1; mudoOn = false;
 }
 static int pagesTotal() {
   int n = 0;
@@ -1537,16 +1590,38 @@ static int dobresTotal() {
   return n;
 }
 static unsigned long chargeMs() { return hasBadalo ? CHARGE_BADALO_MS : CHARGE_MS; }
+// o Mudo existe enquanto a Vela esta no Avesso com algum dobre e sem o badalo
+static bool mudoActive() { return inAvesso() && dobresMask != 0 && !hasBadalo; }
+static bool mudoVisible() { return mudoActive() && mudoOn && millis() >= mudoGoneUntil; }
+// medo (0..1): quanto mais perto o Mudo, menor a luz e mais forte o coracao
+static float mudoFear() {
+  if (!mudoVisible()) return 0;
+  float dx = mudoX - px, dy = mudoY - py;
+  float d = sqrtf(dx * dx + dy * dy);
+  float f = 1.0f - d / 130.0f;
+  return f < 0 ? 0 : (f > 1 ? 1 : f);
+}
 
 // ---------- Mundo: tiles, colisao, regioes ----------
+// v0.8.0: o Avesso e a cripta espelhada (coluna x vira 63 - x). O que e
+// trancado em cima esta aberto embaixo (portas, portao, parede falsa);
+// o altar vira o altar negro ('Y'); a alavanca e so ossos.
 static char tileAt(int tx, int ty) {
   if (tx < 0 || ty < 0 || tx >= MAP_W || ty >= MAP_H) return '#';
-  return WORLD[ty][tx];
+  if (ty < CRYPT_H) return WORLD[ty][tx];
+  char c = WORLD[ty - AV_Y0][MAP_W - 1 - tx];
+  switch (c) {
+    case 'D': case 'E': case 'G': return 'o';
+    case 'f': return '.';
+    case 'L': return 'b';
+    case '@': return 'Y';
+    default: return c;
+  }
 }
 static bool tileSolid(char c) {
   switch (c) {
     case '#': case 'A': case 't': case 'B': case 'C':
-    case 'P': case '~': case '@':
+    case 'P': case '~': case '@': case 'Y':
       return true;
     case 'x': case 'k': case 'S': case 'T': case 'L':
       return true;
@@ -1573,6 +1648,25 @@ static int8_t regionAt(float wx, float wy) {
         ty >= REGIONS[i].y0 && ty <= REGIONS[i].y1)
       return (int8_t)i;
   return -1;
+}
+// v0.8.0: no Avesso, cada lugar e o reflexo de uma regiao da cripta
+static int8_t avRegionAt(float wx, float wy) {
+  if (wy < AV_Y0 * TILE) return -1;
+  int8_t r = regionAt(WORLD_W - wx, wy - AV_Y0 * TILE);
+  return r < REGION_AVESSO ? r : -1;
+}
+// o nome do reflexo e o nome da regiao ao contrario ("Oiretimec")
+static void avName(int8_t r, char* out, size_t n) {
+  const char* nm = r >= 0 ? REGIONS[r].name : "O Avesso";
+  size_t len = strlen(nm);
+  if (len >= n) len = n - 1;
+  for (size_t i = 0; i < len; i++) {
+    char c = nm[len - 1 - i];
+    if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    out[i] = c;
+  }
+  out[len] = 0;
+  if (len && out[0] >= 'a' && out[0] <= 'z') out[0] = (char)(out[0] - 'a' + 'A');
 }
 // capitulo do lugar: pela regiao (Catacumbas sao do capitulo 2 mesmo a
 // oeste); fora de regiao (portas na divisa), pela coluna
@@ -1704,6 +1798,96 @@ static void drawWallTile(int tx, int ty, int sx, int sy, uint16_t h, bool alt) {
     gfx.drawLine(sx + 3, sy + 13, sx + 7, sy + 9, RGB565(24, 25, 28));
 }
 
+// ---------- O Avesso (v0.8.0): a versao sombria dos tiles ----------
+// Cores escritas "pre-tinta": o pos-processo troca vermelho <-> azul,
+// entao o que e azul aqui vira sangue na tela, e o laranja vira frio.
+static const uint16_t AV_BLOODTEAR = RGB565(26, 18, 150);   // vira vermelho
+static const uint16_t AV_VIOLET = RGB565(220, 96, 150);     // vira violeta
+static bool drawAvessoTile(char c, int tx, int ty, int sx, int sy, uint16_t h) {
+  switch (c) {
+    case 'A':  // arvore branca e seca: so galhos, como dedos
+      gfx.fillEllipse(sx + 9, sy + 14, 6, 2, RGB565(8, 10, 12));
+      gfx.fillRect(sx + 7, sy + 6, 3, 10, RGB565(186, 180, 168));
+      gfx.drawFastVLine(sx + 9, sy + 6, 10, RGB565(120, 116, 108));
+      gfx.drawLine(sx + 8, sy + 8, sx + 2, sy + 1, RGB565(186, 180, 168));
+      gfx.drawLine(sx + 8, sy + 7, sx + 14, sy + 0, RGB565(186, 180, 168));
+      gfx.drawLine(sx + 8, sy + 6, sx + 8, sy - 2, RGB565(150, 146, 136));
+      gfx.drawLine(sx + 4, sy + 4, sx + 1, sy + 5, RGB565(150, 146, 136));
+      gfx.drawLine(sx + 12, sy + 3, sx + 15, sy + 4, RGB565(150, 146, 136));
+      gfx.drawLine(sx + 8, sy + 11, sx + 13, sy + 9, RGB565(150, 146, 136));
+      if (h % 3 == 0) {  // um corvo parado no galho
+        gfx.fillRect(sx + 12, sy, 3, 2, C_OUTLINE);
+        gfx.drawPixel(sx + 15, sy, RGB565(40, 40, 200));
+      }
+      return true;
+    case 't': {  // cova aberta: buraco, terra revirada e a lapide caida
+      gfx.fillEllipse(sx + 8, sy + 9, 6, 5, RGB565(40, 30, 24));
+      gfx.fillEllipse(sx + 8, sy + 9, 5, 4, C_OUTLINE);
+      gfx.fillEllipse(sx + 8, sy + 11, 4, 2, RGB565(6, 5, 8));
+      gfx.fillTriangle(sx + 1, sy + 15, sx + 6, sy + 15, sx + 3, sy + 11,
+                       RGB565(56, 42, 32));
+      gfx.fillRect(sx + 10, sy + 1, 6, 3, RGB565(84, 88, 86));   // lapide tombada
+      gfx.drawFastHLine(sx + 10, sy + 3, 6, RGB565(50, 54, 52));
+      if (h & 1) {  // ossos de dedo na borda
+        gfx.drawFastVLine(sx + 5, sy + 6, 3, C_BONE);
+        gfx.drawFastVLine(sx + 7, sy + 5, 3, C_BONE);
+      }
+      return true;
+    }
+    case 'C': {  // vela negra: cera preta e chama violeta fria
+      int fl = (millis() / 150 + tx * 3 + ty) % 2;
+      gfx.fillEllipse(sx + 8, sy + 9, 6 + fl, 4, RGB565(40, 18, 38));
+      gfx.fillRect(sx + 5, sy + 13, 6, 2, RGB565(30, 28, 34));
+      gfx.fillRect(sx + 6, sy + 6, 4, 7, RGB565(18, 16, 22));
+      gfx.drawFastVLine(sx + 9, sy + 7, 6, RGB565(44, 40, 52));
+      gfx.fillTriangle(sx + 6, sy + 6, sx + 10, sy + 6, sx + 8, sy - fl, AV_VIOLET);
+      gfx.drawPixel(sx + 8, sy + 4, RGB565(250, 220, 250));
+      return true;
+    }
+    case 'S': {  // anjo de pedra chorando sangue, de costas
+      const uint16_t st = RGB565(96, 100, 98), sd = RGB565(58, 62, 60);
+      gfx.fillEllipse(sx + 8, sy + 15, 7, 1, RGB565(10, 12, 12));
+      gfx.fillRect(sx + 3, sy + 11, 10, 4, sd);
+      gfx.fillTriangle(sx + 1, sy + 1, sx + 6, sy + 5, sx + 4, sy + 11, sd);
+      gfx.fillTriangle(sx + 15, sy + 1, sx + 10, sy + 5, sx + 12, sy + 11, sd);
+      gfx.fillTriangle(sx + 5, sy + 11, sx + 11, sy + 11, sx + 8, sy + 3, st);
+      gfx.fillCircle(sx + 8, sy + 3, 2, st);
+      gfx.drawFastVLine(sx + 7, sy + 4, 8, AV_BLOODTEAR);
+      gfx.drawFastVLine(sx + 9, sy + 5, 6, AV_BLOODTEAR);
+      gfx.fillRect(sx + 6, sy + 13, 5, 2, AV_BLOODTEAR);   // poca aos pes
+      return true;
+    }
+    case 'Y': {  // altar negro: pedra preta e um sino rachado sem badalo
+      int fl = (millis() / 300) % 2;
+      gfx.fillRect(sx, sy, TILE, TILE, RGB565(12, 10, 14));
+      gfx.drawRect(sx, sy, TILE, TILE, AV_VIOLET);
+      gfx.drawRect(sx + 1, sy + 1, TILE - 2, TILE - 2, RGB565(60, 30, 50));
+      gfx.fillTriangle(sx + 4, sy + 12, sx + 12, sy + 12, sx + 8, sy + 3, RGB565(30, 26, 34));
+      gfx.fillCircle(sx + 8, sy + 5, 2, RGB565(30, 26, 34));
+      gfx.drawLine(sx + 7, sy + 5, sx + 9, sy + 11, AV_VIOLET);   // a rachadura
+      if (fl) gfx.drawPixel(sx + 8, sy + 8, RGB565(250, 220, 250));
+      return true;
+    }
+    case ',':  // maos de osso saindo da terra (raras)
+      if (h % 23 == 0) {
+        int hx = sx + 4 + (h >> 4) % 7, hy = sy + 12;
+        gfx.fillRect(hx, hy - 2, 5, 3, C_BONE_D);
+        for (int f = 0; f < 4; f++)
+          gfx.drawFastVLine(hx + f + (f > 1), hy - 6 + (f == 0 || f == 3), 4 - (f == 3), C_BONE);
+      }
+      return false;
+    case '.': case '+':  // marcas de unha no chao
+      if (h % 13 == 0) {
+        int ux = sx + 3 + (h >> 5) % 6, uy = sy + 3 + (h >> 8) % 6;
+        for (int f = 0; f < 3; f++)
+          gfx.drawLine(ux + f * 2, uy, ux + f * 2 + 3, uy + 6, RGB565(10, 10, 12));
+      }
+      return false;
+    default:
+      return false;
+  }
+}
+
 static void drawTile(int tx, int ty, int sx, int sy) {
   char c = tileAt(tx, ty);
   uint16_t h = hash2(tx, ty);
@@ -1753,6 +1937,7 @@ static void drawTile(int tx, int ty, int sx, int sy) {
     gfx.fillRect(sx, sy, TILE, 3, RGB565(12, 13, 15));
     for (int i = (ty & 1); i < TILE; i += 2) gfx.drawPixel(sx + i, sy + 3, RGB565(12, 13, 15));
   }
+  if (ty >= AV_Y0 && drawAvessoTile(c, tx, ty, sx, sy, h)) return;
   switch (c) {
     case ',':  // tufos secos, galhos caidos e flores palidas raras
       if (h % 3 == 0) {
@@ -2597,7 +2782,7 @@ static void clampCam() {
   // cada dimensao tem a sua borda: da cripta nao se ve o Avesso
   // (e vice-versa), mesmo estando no mesmo mapa de tiles
   bool av = inAvesso();
-  float x1 = (av ? AV_W * TILE : WORLD_W) - SCR_W;
+  float x1 = WORLD_W - SCR_W;
   float y0 = av ? AV_Y0 * TILE : 0;
   float y1 = (av ? MAP_H * TILE : CRYPT_H * TILE) - SCR_H;
   if (camX > x1) camX = x1;
@@ -3076,6 +3261,7 @@ static void drawCutscene() {
                    i <= cutLine ? C_FLAME2 : C_BONE_D);
 }
 
+static uint16_t avTint(uint16_t v);
 static uint16_t minimapCol(char c) {
   switch (c) {
     case '#': case 'f': return C_WALL;
@@ -3094,6 +3280,7 @@ static uint16_t minimapCol(char c) {
     case 'L': return gateOpen ? C_GOLD : C_BLOOD;
     case '@': return C_GOLD;
     case 'Q': return portalOpen() ? RGB565(150, 90, 210) : C_MUTED;
+    case 'Y': return RGB565(90, 54, 120);   // altar negro
     default: return C_FLOOR;
   }
 }
@@ -3115,6 +3302,10 @@ static int mapTopRow() {
   return top;
 }
 static bool tileSeen(int tx, int ty) {
+  if (ty >= AV_Y0) {  // Avesso: nevoa por reflexo de regiao
+    int8_t a = avRegionAt(tx * TILE + 8, ty * TILE + 8);
+    return a < 0 || (avVisitedMask & (1u << a));
+  }
   int8_t r = regionAt(tx * TILE + 8, ty * TILE + 8);
   return r < 0 || (visitedMask & (1u << r));
 }
@@ -3125,7 +3316,7 @@ static void drawMap() {
   gfx.setTextColor(C_BONE);
   const bool av = inAvesso();
   gfx.drawString(av ? "Mapa - O Avesso" : "Mapa do Mundo - Cripta", 98, 7);
-  const int s = MAP_S, rows = mapRows(), cols = av ? AV_W : MAP_W;
+  const int s = MAP_S, rows = mapRows(), cols = MAP_W;
   const int ox = MAP_OX + (MAP_W - cols) * s / 2;
   const int oy = MAP_OY + (MAP_ROWS - rows) * s / 2;
   const int top = mapTopRow();
@@ -3142,11 +3333,18 @@ static void drawMap() {
       uint16_t col = minimapCol(c);
       if (c != '#' && !tileSeen(tx, ty))
         col = ((tx + ty) & 1) ? RGB565(16, 17, 19) : RGB565(13, 14, 16);
+      else if (av) col = avTint(col);   // o mapa do Avesso tambem e do avesso
       gfx.fillRect(ox + tx * s, my(ty), s, s, col);
     }
-  // regiao atual com contorno pulsando
-  if (curRegion >= 0) {
-    const Region& R = REGIONS[curRegion];
+  // regiao atual com contorno pulsando (no Avesso, o reflexo dela)
+  int8_t outl = av ? curAvRegion : curRegion;
+  if (outl >= 0) {
+    Region R = REGIONS[outl];
+    if (av) {
+      int8_t x0 = R.x0;
+      R.x0 = (int8_t)(MAP_W - 1 - R.x1); R.x1 = (int8_t)(MAP_W - 1 - x0);
+      R.y0 = (int8_t)(R.y0 + AV_Y0); R.y1 = (int8_t)(R.y1 + AV_Y0);
+    }
     int y0 = R.y0 < top ? top : R.y0;
     int y1 = R.y1 >= top + rows ? top + rows - 1 : R.y1;
     if (y1 >= y0)
@@ -3210,8 +3408,10 @@ static void drawMap() {
   if (av) snprintf(buf, sizeof(buf), "D %d/%d", dobresTotal(), N_DOBRES);
   else snprintf(buf, sizeof(buf), "M %d/%d", pagesTotal(), N_PAGES);
   gfx.drawString(buf, 218, 102);
-  snprintf(buf, sizeof(buf), "%s   A volta  B diario",
-           curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
+  char rn[24];
+  if (av) avName(curAvRegion, rn, sizeof(rn));
+  else snprintf(rn, sizeof(rn), "%s", curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
+  snprintf(buf, sizeof(buf), "%s   A volta  B diario", rn);
   gfx.setTextColor(C_GOLD);
   gfx.drawString(buf, 120, 129);
 }
@@ -3323,21 +3523,139 @@ static bool guardianFightOn() {
 // vira brasa, pedra cinza vira roxo: tudo do avesso. ~32 mil pixels,
 // uma vez por quadro, so dentro do Avesso. O sprite guarda RGB565 com
 // os bytes trocados (como o painel recebe).
-static void tintBuffer(uint16_t* p, int n) {
-  for (int i = 0; i < n; i++) {
-    uint16_t v = (uint16_t)((p[i] >> 8) | (p[i] << 8));
-    uint16_t r = v >> 11, g = (v >> 5) & 63, b = v & 31;
-    uint16_t nr = b + 3, ng = (uint16_t)((g * 5) >> 3), nb = r + 6;
-    if (nr > 31) nr = 31;
-    if (nb > 31) nb = 31;
-    v = (uint16_t)(nr << 11 | ng << 5 | nb);
-    p[i] = (uint16_t)((v >> 8) | (v << 8));
+static uint16_t avTint(uint16_t v) {
+  uint16_t r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+  uint16_t nr = b + 3, ng = (uint16_t)((g * 5) >> 3), nb = r + 6;
+  if (nr > 31) nr = 31;
+  if (nb > 31) nb = 31;
+  return (uint16_t)(nr << 11 | ng << 5 | nb);
+}
+// v0.8.0: o Avesso e escuro. Cada luz (a Vela, velas negras, fendas,
+// dobres, a explosao da chama) clareia um circulo com borda suave; o
+// resto fica quase em breu. Mesma passada da tinta, linha por linha.
+struct AvLight { int16_t x, y, r0, r1; };
+static const int MAX_AV_LIGHTS = 10;
+static AvLight avLights[MAX_AV_LIGHTS];
+static int nAvLights = 0;
+static const uint8_t AV_AMBIENT = 34;   // de 255: o breu ainda deixa ver vultos
+static void addAvLight(int x, int y, int r0, int r1) {
+  if (nAvLights >= MAX_AV_LIGHTS) return;
+  if (x < -r1 || x > SCR_W + r1 || y < -r1 || y > SCR_H + r1) return;
+  avLights[nAvLights++] = {(int16_t)x, (int16_t)y, (int16_t)r0, (int16_t)r1};
+}
+// brilho (0..255) que as luzes dao ao ponto (x, y) da tela
+static int avLightAt(int x, int y) {
+  int best = AV_AMBIENT;
+  for (int k = 0; k < nAvLights; k++) {
+    const AvLight& L = avLights[k];
+    int dx = x - L.x, dy = y - L.y, d2 = dx * dx + dy * dy;
+    int r02 = L.r0 * L.r0, r12 = L.r1 * L.r1;
+    if (d2 >= r12) continue;
+    int v = d2 <= r02 ? 255
+          : 255 - (d2 - r02) * (255 - AV_AMBIENT) / (r12 - r02);
+    if (v > best) best = v;
+  }
+  return best;
+}
+static void darkTintBuffer(uint16_t* p) {
+  uint8_t row[SCR_W];
+  for (int y = 0; y < SCR_H; y++) {
+    memset(row, AV_AMBIENT, sizeof(row));
+    for (int k = 0; k < nAvLights; k++) {
+      const AvLight& L = avLights[k];
+      int dy = y - L.y, dy2 = dy * dy, r12 = L.r1 * L.r1, r02 = L.r0 * L.r0;
+      if (dy2 >= r12) continue;
+      int span = r12 - r02 > 0 ? r12 - r02 : 1;
+      // (d2 - r02) <= span, entao o produto cabe em 32 bits (sem int64,
+      // que e lento no ESP32)
+      int inv = ((255 - AV_AMBIENT) << 16) / span;
+      int x0 = L.x - L.r1, x1 = L.x + L.r1;
+      if (x0 < 0) x0 = 0;
+      if (x1 > SCR_W - 1) x1 = SCR_W - 1;
+      for (int x = x0; x <= x1; x++) {
+        int dx = x - L.x, d2 = dx * dx + dy2;
+        if (d2 >= r12) continue;
+        int v = d2 <= r02 ? 255 : 255 - (((d2 - r02) * inv) >> 16);
+        if (v > row[x]) row[x] = (uint8_t)v;
+      }
+    }
+    uint16_t* q = p + y * SCR_W;
+    for (int x = 0; x < SCR_W; x++) {
+      uint16_t v = avTint((uint16_t)((q[x] >> 8) | (q[x] << 8)));
+      unsigned l = row[x];
+      if (l < 255) {
+        unsigned r = ((v >> 11) * l) >> 8, g = (((v >> 5) & 63) * l) >> 8,
+                 b = ((v & 31) * l) >> 8;
+        v = (uint16_t)(r << 11 | g << 5 | b);
+      }
+      q[x] = (uint16_t)((v >> 8) | (v << 8));
+    }
   }
 }
 static void tintAvesso() {
   if (!useCanvas) return;
   uint16_t* p = (uint16_t*)canvas.getBuffer();
-  if (p) tintBuffer(p, SCR_W * SCR_H);
+  if (p) darkTintBuffer(p);
+}
+// o Mudo: alto, curvado, sem boca, bracos compridos ate os joelhos.
+// Desenhado antes da escuridao (longe da luz e so um vulto)...
+static void drawMudoBody(int x, int y, bool stunned) {
+  int sway = stunned ? ((millis() / 40) % 3) - 1 : (int)(sinf(millis() / 420.0f) * 2);
+  const uint16_t robe = RGB565(74, 62, 92), robeD = RGB565(42, 34, 56);
+  gfx.fillEllipse(x, y + 1, 9, 3, RGB565(4, 4, 6));
+  gfx.fillTriangle(x - 8, y, x + 8, y, x + sway, y - 28, C_OUTLINE);
+  gfx.fillTriangle(x - 7, y - 1, x + 7, y - 1, x + sway, y - 27, robe);
+  gfx.fillTriangle(x, y - 1, x + 7, y - 1, x + sway, y - 27, robeD);
+  for (int i = -7; i <= 7; i += 2)  // barra rasgada
+    gfx.drawFastVLine(x + i, y - 1, 2 + ((i + 9) % 3), robeD);
+  // bracos compridos e dedos finos
+  gfx.drawLine(x - 4 + sway, y - 20, x - 9, y - 6, robeD);
+  gfx.drawLine(x + 4 + sway, y - 20, x + 9, y - 6, robeD);
+  for (int f = -1; f <= 1; f++) {
+    gfx.drawLine(x - 9, y - 6, x - 10 + f, y - 2, RGB565(120, 112, 104));
+    gfx.drawLine(x + 9, y - 6, x + 10 + f, y - 2, RGB565(120, 112, 104));
+  }
+  // cabeca lisa, sem rosto, inclinada
+  gfx.fillEllipse(x + sway, y - 30, 5, 6, C_OUTLINE);
+  gfx.fillEllipse(x + sway, y - 30, 4, 5, RGB565(206, 198, 214));
+  gfx.fillEllipse(x + sway + 1, y - 29, 3, 4, RGB565(150, 142, 160));
+}
+// ...e os olhos depois dela: dois pontos palidos que aparecem no breu
+static void drawMudoEyes(int x, int y, bool stunned) {
+  if (stunned) return;
+  int sway = (int)(sinf(millis() / 420.0f) * 2);
+  bool blink = (millis() / 90) % 37 == 0;
+  if (blink) return;
+  gfx.fillRect(x + sway - 3, y - 31, 2, 1, RGB565(236, 232, 220));
+  gfx.fillRect(x + sway + 1, y - 31, 2, 1, RGB565(236, 232, 220));
+}
+// olhos no escuro: pares que piscam onde a luz nao chega (e somem perto)
+static void drawAvessoEyes() {
+  int tx0 = (int)(camX / TILE), ty0 = (int)(camY / TILE);
+  for (int ty = ty0; ty <= ty0 + SCR_H / TILE + 1; ty++)
+    for (int tx = tx0; tx <= tx0 + SCR_W / TILE + 1; tx++) {
+      uint16_t h = hash2(tx * 7 + 3, ty * 5 + 1);
+      if (h % 17 != 0) continue;
+      char c = tileAt(tx, ty);
+      if (c != '#' && c != 'A' && c != 'B' && c != '.' && c != ',') continue;
+      int sx = tx * TILE + 4 + (h >> 4) % 8 - (int)camX;
+      int sy = ty * TILE + 4 + (h >> 7) % 8 - (int)camY;
+      if (sx < 6 || sx > SCR_W - 8 || sy < 6 || sy > SCR_H - 8) continue;
+      if (avLightAt(sx, sy) > AV_AMBIENT + 8) continue;   // a luz espanta
+      unsigned long t = millis() / 100 + (h >> 3);
+      if (t % 53 < 6) continue;                            // piscando
+      uint16_t ec = (h & 1) ? RGB565(150, 24, 20) : RGB565(170, 150, 60);
+      gfx.drawPixel(sx, sy, ec);
+      gfx.drawPixel(sx + 3, sy, ec);
+    }
+}
+// chama negra: cada alma acesa la em cima projeta uma sombra de chama aqui
+static void drawBlackFlame(int x, int y, float seed) {
+  float t = millis() / 260.0f + seed;
+  int sw = (int)(sinf(t) * 1.5f);
+  gfx.fillTriangle(x - 4, y, x + 4, y, x + sw, y - 10, RGB565(60, 30, 80));
+  gfx.fillTriangle(x - 3, y, x + 3, y, x + sw, y - 8, C_OUTLINE);
+  gfx.drawPixel(x + sw, y - 11, RGB565(150, 90, 210));
 }
 // poeira do Avesso: cai para cima, devagar
 static void drawAvessoMotes() {
@@ -3484,8 +3802,41 @@ static void drawPlay() {
     // o Avesso: o cenario e os seus moradores ganham as cores do lado
     // de dentro do sino; a Vela e os dobres sao do nosso mundo e ficam
     // com as cores de verdade (desenhados depois da tinta)
+    // v0.8.0: e escuro. O Mudo e so um vulto ate a luz chegar nele
+    bool mudoVis = mudoVisible();
+    bool mudoStun = millis() < mudoStunUntil;
+    int mx = (int)mudoX - (int)camX, my = (int)mudoY - (int)camY;
+    if (mudoVis) drawMudoBody(mx, my, mudoStun);
     drawAvessoMotes();
+    nAvLights = 0;
+    float fear = mudoFear();
+    int vlx = (int)px - (int)camX, vly = (int)py - (int)camY - 8;
+    addAvLight(vlx, vly, 22 + (int)((millis() / 120) % 3), (int)(84 - fear * 30));
+    if (millis() < novaUntil)
+      addAvLight((int)novaX - (int)camX, (int)novaY - (int)camY - 8, 34, 70);
+    {  // velas negras e fendas tambem dao um pouco de luz
+      int tx0 = (int)(camX / TILE) - 1, ty0 = (int)(camY / TILE) - 1;
+      for (int ty = ty0; ty <= ty0 + SCR_H / TILE + 2; ty++)
+        for (int tx = tx0; tx <= tx0 + SCR_W / TILE + 2; tx++) {
+          char c = tileAt(tx, ty);
+          int sx = tx * TILE + 8 - (int)camX, sy = ty * TILE - (int)camY;
+          if (c == 'C') addAvLight(sx, sy + 4, 3, 30);
+          else if (c == 'Q') addAvLight(sx, sy + 9, 5, 38);
+        }
+    }
+    for (int i = 0; i < N_DOBRES; i++)
+      if (!(dobresMask & (1u << i)))
+        addAvLight(DOBRE_TILE[i][0] * TILE + 8 - (int)camX,
+                   DOBRE_TILE[i][1] * TILE + 4 - (int)camY, 4, 30);
     tintAvesso();
+    drawAvessoEyes();
+    for (int i = 0; i < TOTAL_FLAMES; i++) {  // a sombra de cada alma acesa
+      if (!(flamesMask & (1u << i))) continue;
+      int sx = (MAP_W - 1 - FLAMES[i].tx) * TILE + 8 - (int)camX;
+      int sy = (FLAMES[i].ty + AV_Y0) * TILE + 12 - (int)camY;
+      if (sx > -12 && sx < SCR_W + 12 && sy > -16 && sy < SCR_H + 12)
+        drawBlackFlame(sx, sy, (float)i * 1.3f);
+    }
     for (int i = 0; i < N_DOBRES; i++) {
       if (dobresMask & (1u << i)) continue;
       int sx = DOBRE_TILE[i][0] * TILE + 8 - (int)camX;
@@ -3493,7 +3844,16 @@ static void drawPlay() {
       if (sx > -16 && sx < SCR_W + 16 && sy > -16 && sy < SCR_H + 16)
         drawDobreItem(sx, sy, (float)i * 1.9f);
     }
+    if (mudoVis) drawMudoEyes(mx, my, mudoStun);
     drawVelaNow();
+    if (fear > 0.55f && (millis() / 280) % 2 == 0) {  // a borda sangra
+      uint16_t bc = RGB565(110, 10, 14);
+      int w = 2 + (int)((fear - 0.55f) * 10);
+      gfx.fillRect(0, 0, SCR_W, w, bc);
+      gfx.fillRect(0, SCR_H - w, SCR_W, w, bc);
+      gfx.fillRect(0, 0, w, SCR_H, bc);
+      gfx.fillRect(SCR_W - w, 0, w, SCR_H, bc);
+    }
   }
   int vx = (int)px - (int)camX, vy = (int)py - (int)camY;
   // arco do ataque com a chama
@@ -3633,6 +3993,7 @@ static void faceToward(float tx, float ty) {
 static void respawn() {
   lives = maxLives;
   resetGhosts();
+  mudoOn = false;   // o Mudo volta para o canto dele
   if (cpX > 0) {  // checkpoint: renasce na ultima vela acesa
     px = cpX; py = cpY;
     curZone = zoneAt(px, py);
@@ -3955,6 +4316,7 @@ static bool interactOrAttack() {
     if (dist2(frontX, frontY - 6, gx, gy - 6) < reach * reach)
       damageGhost(i, false);
   }
+  hitMudo(frontX, frontY, false);
   return false;
 }
 
@@ -3974,6 +4336,7 @@ static void releaseNova() {
       if (wasAlive && !ghosts[i].alive) freed++;
     }
   }
+  hitMudo(px, py, true);
   if (freed > 1) {
     char buf[44];
     snprintf(buf, sizeof(buf), "%d fantasmas libertados!", freed);
@@ -4054,6 +4417,61 @@ static void updateEco(Ghost& g) {
     hurtPlayer(g.x, g.y);
 }
 
+// o Mudo (v0.8.0): nasce no canto do Avesso mais longe da Vela e anda
+// reto ate ela, atravessando paredes. Fora da tela ele corre. Encostar
+// tira 1 vida e ele some por uns segundos. Golpe comum so o faz tremer;
+// a chama cheia (explosao) o empurra e o deixa parado.
+static void spawnMudo() {
+  float best = -1;
+  for (int k = 0; k < 4; k++) {
+    float x = MUDO_LAIR[k][0] * TILE + 8, y = MUDO_LAIR[k][1] * TILE + 12;
+    float d = dist2(px, py, x, y);
+    if (d > best) { best = d; mudoX = x; mudoY = y; }
+  }
+  mudoOn = true;
+}
+static void updateMudo() {
+  if (!mudoActive()) { mudoOn = false; return; }
+  unsigned long now = millis();
+  if (!mudoOn) { spawnMudo(); mudoGoneUntil = now + 2500; return; }
+  if (now < mudoGoneUntil) return;
+  float fear = mudoFear();
+  if (fear > 0.05f && now >= mudoBeatMs) {   // o coracao da Vela
+    sfxPlay(SFX_HEARTBEAT);
+    mudoBeatMs = now + 1150 - (unsigned long)(fear * 750);
+  }
+  if (now < mudoStunUntil) return;
+  float dx = px - mudoX, dy = py - mudoY;
+  float d = sqrtf(dx * dx + dy * dy);
+  bool onScreen = fabsf(dx) < SCR_W / 2 + 24 && fabsf(dy) < SCR_H / 2 + 36;
+  float v = onScreen ? MUDO_V : MUDO_V_FAR;
+  if (d > 1) { mudoX += dx / d * v; mudoY += dy / d * v; }
+  if (d < 12 && now >= hurtUntil) {
+    hurtPlayer(mudoX, mudoY);
+    sfxPlay(SFX_MUDO);
+    burst(mudoX, mudoY - 20, RGB565(60, 30, 80), 10);
+    spawnMudo();
+    mudoGoneUntil = now + 4500;
+  }
+}
+// o golpe chegou no Mudo? (explosao = empurra e para; golpe = treme)
+static void hitMudo(float fromX, float fromY, bool nova) {
+  if (!mudoVisible()) return;
+  float reach = nova ? (hasBadalo ? 50.0f : 42.0f) + 10 : 26.0f;
+  if (dist2(fromX, fromY - 6, mudoX, mudoY - 14) > reach * reach) return;
+  if (nova) {
+    float dx = mudoX - px, dy = mudoY - py, d = sqrtf(dx * dx + dy * dy);
+    if (d < 1) { dx = 0; dy = -1; d = 1; }
+    mudoX += dx / d * 56; mudoY += dy / d * 56;
+    mudoStunUntil = millis() + 2600;
+    showToast("O Mudo recua da chama!");
+  } else {
+    mudoStunUntil = millis() + 500;
+    showToast("O Mudo nao sente o golpe");
+  }
+  sfxPlay(SFX_MUDO);
+}
+
 static void updateGhosts() {
   unsigned long now = millis();
   for (int i = 0; i < MAX_GHOST; i++) {
@@ -4120,8 +4538,10 @@ static void checkCandles() {
     }
 }
 
-// atravessa a fenda: Ossuario <-> Avesso (chega um tile a direita do
-// outro portal, com a camera ja la e o ponto de renascer no lugar)
+// atravessa a fenda: cada fenda leva ao proprio reflexo, (x, y) <->
+// (63 - x, y +- 48). A Vela chega em cima da outra fenda (que so leva
+// de volta quando ela sai e pisa de novo), virada para o lado espelhado,
+// com a camera ja la e o ponto de renascer ao lado da fenda.
 static void usePortal() {
   bool fromCrypt = !inAvesso();
   if (fromCrypt && !portalOpen()) {
@@ -4131,14 +4551,24 @@ static void usePortal() {
     }
     return;
   }
-  int to = fromCrypt ? 1 : 0;
-  px = PORTAL_TILE[to][0] * TILE + TILE + 8;
-  py = PORTAL_TILE[to][1] * TILE + 10;
-  facing = DIR_RIGHT;
+  int tx = (int)(px / TILE), ty = (int)(py / TILE);
+  px = (MAP_W - 1 - tx) * TILE + 8;
+  py = (fromCrypt ? ty + AV_Y0 : ty - AV_Y0) * TILE + 10;
+  if (facing == DIR_LEFT) facing = DIR_RIGHT;
+  else if (facing == DIR_RIGHT) facing = DIR_LEFT;
   stepDx = stepDy = 0;
   aCharging = false;
+  prevTileChar = 'Q';
+  if (fromCrypt) mudoOn = false;   // o Mudo nasce longe, depois
   camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
   cpX = px; cpY = py; cpCandleTx = cpCandleTy = -1;   // renasce deste lado
+  static const int8_t NB[4][2] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
+  for (int k = 0; k < 4; k++)   // ...mas ao lado da fenda, nao em cima
+    if (boxFree(px + NB[k][0] * TILE, py + NB[k][1] * TILE) &&
+        tileAt((int)(px / TILE) + NB[k][0], (int)(py / TILE) + NB[k][1]) != 'Q') {
+      cpX = px + NB[k][0] * TILE; cpY = py + NB[k][1] * TILE;
+      break;
+    }
   sfxPlay(SFX_PORTAL);
   burst(px - 16, py - 8, RGB565(150, 90, 210), 12);
   burst(px, py - 8, RGB565(80, 200, 210), 8);
@@ -4325,10 +4755,17 @@ static void updatePlay() {
       else snprintf(buf, sizeof(buf), "Dobre perdido %d/%d", n, N_DOBRES);
       showToast(buf);
       saveProgress();
+      if (n == 1 && !hasBadalo) {  // o primeiro dobre acorda o Mudo
+        mudoOn = false;
+        sfxPlay(SFX_MUDO);
+        openScriptDialog(SC_MUDO, RGB565(150, 140, 160));
+        return;
+      }
     }
   }
 
   updateGhosts();
+  updateMudo();
   if (state != ST_PLAY) return;
 
   // regiao / capitulo novos
@@ -4348,6 +4785,20 @@ static void updatePlay() {
     }
     showToast(REGIONS[r].name);
   }
+  // v0.8.0: os reflexos das regioes, com o nome ao contrario
+  int8_t ar = avRegionAt(px, py);
+  if (ar >= 0 && ar != curAvRegion) {
+    bool quiet = curAvRegion < 0;   // acabou de chegar: o aviso e "O Avesso"
+    curAvRegion = ar;
+    if (!(avVisitedMask & (1u << ar))) { avVisitedMask |= (1u << ar); saveProgress(); }
+    if (!quiet) {
+      char nm[24];
+      avName(ar, nm, sizeof(nm));
+      showToast(nm);
+    }
+  } else if (ar < 0 && !inAvesso()) {
+    curAvRegion = -1;
+  }
   uint8_t z = zoneAt(px, py);
   if (z != curZone) {
     bool novo = z > curZone && z > unlockedZone;
@@ -4365,8 +4816,9 @@ static void updatePlay() {
 static void objectiveText(const char*& l1, const char*& l2) {
   int t = flamesTotal();
   if (inAvesso() && !hasBadalo) {  // v0.7.0: do outro lado da fenda
-    if (dobresTotal() < N_DOBRES) { l1 = "Ache os 3 dobres perdidos"; l2 = "do Avesso (norte, sul, leste)."; }
-    else { l1 = "Leve os dobres a Sombra"; l2 = "do Sineiro, no estrado."; }
+    if (dobresMask == 0) { l1 = "Ache os 3 dobres perdidos:"; l2 = "tumulo, santuario, alavanca."; }
+    else if (dobresTotal() < N_DOBRES) { l1 = "Ache os dobres. O Mudo caca:"; l2 = "segure A e solte para empurra-lo."; }
+    else { l1 = "Leve os dobres a Sombra,"; l2 = "no altar negro (oeste)."; }
   }
   else if (finishedTrue) { l1 = "A cripta dorme em paz."; l2 = "Obrigado por jogar!"; }
   else if (finished) { l1 = "Final verdadeiro: reacenda"; l2 = "as 14 almas e volte ao altar."; }

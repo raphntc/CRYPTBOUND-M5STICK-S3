@@ -47,7 +47,8 @@ static bool walkable(int tx, int ty, uint8_t keys, bool gate = false) {
 }
 
 // BFS por tiles a partir de um ponto, com um conjunto de chaves; com
-// portal = true, pisar numa fenda 'Q' leva a outra (v0.7.0)
+// portal = true, pisar numa fenda 'Q' leva ao reflexo dela (v0.8.0:
+// (x, y) <-> (63 - x, y +- 48))
 static std::set<std::pair<int, int>> reach(int sx, int sy, uint8_t keys,
                                            bool gate = false, bool portal = true) {
   std::set<std::pair<int, int>> seen;
@@ -63,12 +64,13 @@ static std::set<std::pair<int, int>> reach(int sx, int sy, uint8_t keys,
       if (!walkable(nx, ny, keys, gate) || seen.count({nx, ny})) continue;
       seen.insert({nx, ny});
       q.push({nx, ny});
-      if (portal && tileAt(nx, ny) == 'Q')
-        for (auto& pt : PORTAL_TILE)
-          if (!seen.count({pt[0], pt[1]})) {
-            seen.insert({pt[0], pt[1]});
-            q.push({pt[0], pt[1]});
-          }
+      if (portal && (keys & 1) && tileAt(nx, ny) == 'Q') {  // memoria 6 pede a chave de pedra
+        int mx = MAP_W - 1 - nx, my = ny < AV_Y0 ? ny + AV_Y0 : ny - AV_Y0;
+        if (!seen.count({mx, my})) {
+          seen.insert({mx, my});
+          q.push({mx, my});
+        }
+      }
     }
   }
   return seen;
@@ -96,12 +98,13 @@ static void resetAll() {
 
 static void testMap() {
   std::printf("[mapa]\n");
-  const std::string valid = "#.,+AtBCP^~=ofDE@bwxkSTLGQ";
-  for (int y = 0; y < MAP_H; y++) {
+  const std::string valid = "#.,+AtBCP^~=ofDE@bwxkSTLGQY";
+  for (int y = 0; y < CRYPT_H; y++)
     CHECK((int)std::strlen(WORLD[y]) == MAP_W, "linha %d tem %zu colunas", y,
           std::strlen(WORLD[y]));
+  for (int y = 0; y < MAP_H; y++) {
     for (int x = 0; x < MAP_W; x++) {
-      char c = WORLD[y][x];
+      char c = tileAt(x, y);
       CHECK(valid.find(c) != std::string::npos, "char invalido '%c' em %d,%d", c, x, y);
       if (x == 0 || y == 0 || x == MAP_W - 1 || y == MAP_H - 1)
         CHECK(c == '#' || c == 'T', "borda aberta em %d,%d", x, y);
@@ -112,7 +115,7 @@ static void testMap() {
   for (int y = 0; y < MAP_H; y++)
     for (int x = 0; x < MAP_W; x++)
       if (walkable(x, y, 3, true) && regionAt(x * TILE + 8, y * TILE + 8) < 0 &&
-          !std::strchr("DEGo", WORLD[y][x]))  // portas e arcos ficam na divisa
+          !std::strchr("DEGo", tileAt(x, y)))  // portas e arcos ficam na divisa
         orphan++;
   CHECK(orphan == 0, "%d tiles andaveis fora de qualquer regiao", orphan);
 }
@@ -146,7 +149,7 @@ static void testPlacement() {
   // portao: fechado bloqueia, aberto deixa passar; vizinhos de cima e
   // de baixo andaveis (senao o atalho nao liga nada)
   int gx = -1, gy = -1;
-  for (int y = 0; y < MAP_H; y++)
+  for (int y = 0; y < CRYPT_H; y++)
     for (int x = 0; x < MAP_W; x++)
       if (WORLD[y][x] == 'G') { gx = x; gy = y; }
   CHECK(gx >= 0, "mapa sem portao G");
@@ -627,30 +630,48 @@ static void pressA() {
 
 // v0.7.0: o portal para o Avesso, os Reflexos, os dobres e o badalo
 static void testAvesso() {
-  std::printf("[o Avesso: portal, reflexos, dobres, badalo]\n");
+  std::printf("[o Avesso: mundo inverso, fendas, Mudo, dobres, badalo]\n");
   int av = REGION_AVESSO;
   CHECK(std::string(REGIONS[av].name) == "O Avesso", "REGION_AVESSO aponta errado");
-  // portais: tile Q nos dois lados, chegada livre, um em cada dimensao
-  for (int k = 0; k < 2; k++) {
-    int tx = PORTAL_TILE[k][0], ty = PORTAL_TILE[k][1];
-    CHECK(tileAt(tx, ty) == 'Q', "portal %d fora do tile Q", k);
-    CHECK(boxFree((tx + 1) * TILE + 8, ty * TILE + 10), "chegada do portal %d bloqueada", k);
-    CHECK((ty >= AV_Y0) == (k == 1), "portal %d na dimensao errada", k);
-  }
+  // v0.8.0: o Avesso e a cripta espelhada (com as trocas do avesso)
+  for (int y = 0; y < CRYPT_H; y++)
+    for (int x = 0; x < MAP_W; x++) {
+      char c = WORLD[y][x], m = tileAt(MAP_W - 1 - x, y + AV_Y0);
+      char want = (c == 'D' || c == 'E' || c == 'G') ? 'o' : c == 'f' ? '.'
+                : c == 'L' ? 'b' : c == '@' ? 'Y' : c;
+      CHECK(m == want, "Avesso nao espelha (%d,%d): '%c' vs '%c'", x, y, c, m);
+    }
+  for (int y = AV_Y0; y < MAP_H; y++)
+    for (int x = 0; x < MAP_W; x++)
+      CHECK(regionAt(x * TILE + 8, y * TILE + 8) == av || !walkable(x, y, 3, true),
+            "tile do Avesso fora da regiao (%d,%d)", x, y);
+  // fendas: tile Q na cripta e no reflexo, nas regioes certas
   int nq = 0;
-  for (int y = 0; y < MAP_H; y++)
+  for (int y = 0; y < CRYPT_H; y++)
     for (int x = 0; x < MAP_W; x++) if (WORLD[y][x] == 'Q') nq++;
-  CHECK(nq == 2, "%d tiles Q no mapa (esperado 2)", nq);
-  CHECK(regionAt(PORTAL_TILE[0][0] * TILE + 8, PORTAL_TILE[0][1] * TILE + 8) == 11,
-        "a fenda nao fica no Ossuario");
-  // a cripta e o Avesso nao se tocam a pe: so pelo portal
+  CHECK(nq == N_PORTALS, "%d fendas na cripta (esperado %d)", nq, N_PORTALS);
+  const int wantReg[N_PORTALS] = {11, 3, 7};   // Ossuario, Cemiterio, Praca
+  for (int k = 0; k < N_PORTALS; k++) {
+    int tx = PORTAL_TILE[k][0], ty = PORTAL_TILE[k][1];
+    CHECK(tileAt(tx, ty) == 'Q' && tileAt(MAP_W - 1 - tx, ty + AV_Y0) == 'Q',
+          "fenda %d sem reflexo", k);
+    CHECK(regionAt(tx * TILE + 8, ty * TILE + 8) == wantReg[k], "fenda %d na regiao errada", k);
+  }
+  // a cripta e o Avesso nao se tocam a pe: so pela fenda
   for (int x = 0; x < MAP_W; x++)
-    CHECK(tileAt(x, CRYPT_H - 1) == '#' || tileAt(x, CRYPT_H - 1) == 'T',
+    CHECK(tileSolid(tileAt(x, CRYPT_H - 1)) && tileSolid(tileAt(x, AV_Y0)),
           "cripta aberta para o Avesso em %d", x);
   auto noPortal = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 3, true, false);
   bool leak = false;
   for (auto& t : noPortal) if (t.second >= AV_Y0) leak = true;
-  CHECK(!leak, "o Avesso e alcancavel sem o portal");
+  CHECK(!leak, "o Avesso e alcancavel sem a fenda");
+  // o Avesso nao fura a ordem das chaves: so com a chave de pedra (para
+  // chegar a memoria 6), e nenhuma fenda cai alem da porta do silencio
+  auto r1 = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 1, false);
+  auto r1np = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 1, false, false);
+  for (auto& t : r1)
+    if (t.second < AV_Y0)
+      CHECK(r1np.count(t), "a fenda abre caminho na cripta ate (%d,%d)", t.first, t.second);
   auto r = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 3, true);
   for (int i = 0; i < N_DOBRES; i++) {
     int tx = DOBRE_TILE[i][0], ty = DOBRE_TILE[i][1];
@@ -662,46 +683,93 @@ static void testAvesso() {
     CHECK(boxFree(ECO_HOME[i][0] * TILE + 8, ECO_HOME[i][1] * TILE + 8) &&
           regionAt(ECO_HOME[i][0] * TILE + 8, ECO_HOME[i][1] * TILE + 8) == av,
           "Reflexo %d nasce fora do Avesso/na parede", i);
+  for (int k = 0; k < 4; k++)
+    CHECK(MUDO_LAIR[k][1] >= AV_Y0 && MUDO_LAIR[k][1] < MAP_H, "toca do Mudo %d fora", k);
   const NpcDef& sb = NPCS[N_NPCS - 1];
   CHECK(regionAt(sb.tx * TILE + 8, sb.ty * TILE + 8) == av, "Sombra fora do Avesso");
+  CHECK(touchable(r, sb.tx, sb.ty), "Sombra inalcancavel");
+  CHECK(tileAt(sb.tx - 1, sb.ty) == 'Y', "a Sombra nao esta no altar negro");
+  for (int i = N_SIGNS - 3; i < N_SIGNS; i++)
+    CHECK(SIGNS[i].ty >= AV_Y0 && touchable(r, SIGNS[i].tx, SIGNS[i].ty),
+          "placa do Avesso %d fora/inalcancavel", i);
+  // nomes ao contrario
+  char nm[24];
+  avName(3, nm, sizeof(nm));
+  CHECK(std::string(nm) == "Oiretimec", "nome avesso errado: '%s'", nm);
+  CHECK(avRegionAt((MAP_W - 1 - 5) * TILE + 8, (20 + AV_Y0) * TILE + 8) == 3,
+        "reflexo do Cemiterio nao reconhecido");
 
   // fenda dormindo: sem a memoria 6 a Vela fica na cripta
   resetAll();
   setup();
   resetAll();
   float ax = (PORTAL_TILE[0][0] - 1) * TILE + 8, ay = PORTAL_TILE[0][1] * TILE + 10;
-  auto walkRight = [&](int frames) {
+  auto walkDir = [&](int frames, bool right) {
     for (int f = 0; f < frames && state == ST_PLAY; f++) {
-      vRight = true; vLastMs = g_fakeMs;
+      (right ? vRight : vLeft) = true; vLastMs = g_fakeMs;
       updatePlay();
       g_fakeMs += 16;
     }
-    vRight = false;
+    vRight = vLeft = false;
   };
   px = ax; py = ay; prevTileChar = '.';
   curRegion = regionAt(px, py); curZone = zoneAt(px, py);
   visitedMask = 0xFFF;   // tudo da cripta ja visto
-  walkRight(30);
+  walkDir(30, true);
   CHECK(!inAvesso(), "a fenda abriu sem a memoria 6");
   CHECK(std::string(toast).find("fenda dorme") != std::string::npos,
         "fenda fechada sem aviso: '%s'", toast);
-  // com a memoria 6: atravessa, cena do portal, tema do Avesso, camera presa
+  // com a memoria 6: atravessa para o reflexo, cena, tema, camera presa
   resetAll();
   pagesMask = 1u << PORTAL_PAGE;
   px = ax; py = ay; prevTileChar = '.';
   curRegion = regionAt(px, py); curZone = zoneAt(px, py);
   visitedMask = 0xFFF;
-  walkRight(30);
-  CHECK(inAvesso(), "o portal nao levou ao Avesso");
+  walkDir(30, true);
+  CHECK(inAvesso(), "a fenda nao levou ao Avesso");
+  CHECK((int)(px / TILE) == MAP_W - 1 - PORTAL_TILE[0][0] &&
+        (int)(py / TILE) == PORTAL_TILE[0][1] + AV_Y0, "a fenda nao levou ao reflexo");
   CHECK(state == ST_DIALOG && dlgLines == SC_PORTAL.lines, "sem a cena do portal");
   CHECK(visitedMask & (1u << av), "Avesso nao marcado como visitado");
   CHECK(desiredSong() == SONG_AVESSO, "tema do Avesso nao toca");
-  CHECK(cpX > 0 && cpY >= AV_Y0 * TILE, "ponto de renascer ficou na cripta");
+  CHECK(cpX > 0 && cpY >= AV_Y0 * TILE && tileAt((int)(cpX / TILE), (int)(cpY / TILE)) != 'Q',
+        "ponto de renascer na cripta ou em cima da fenda");
   CHECK(g_nvs["cryptbound/posy"] >= AV_Y0 * TILE, "posicao no Avesso nao salvou");
   for (int f = 0; f < 120; f++) followCam();
-  CHECK(camY >= AV_Y0 * TILE && camX + SCR_W <= AV_W * TILE,
+  CHECK(camY >= AV_Y0 * TILE && camY + SCR_H <= MAP_H * TILE,
         "camera do Avesso mostra a cripta (%.0f,%.0f)", camX, camY);
-  drawPlay();   // tinta do Avesso no framebuffer (ASan confere os limites)
+  {  // a Vela chega virada para o lado espelhado
+    float spx = px, spy = py;
+    Dir sf = facing;
+    px = PORTAL_TILE[1][0] * TILE + 8; py = PORTAL_TILE[1][1] * TILE + 10;
+    facing = DIR_RIGHT;
+    usePortal();
+    CHECK(facing == DIR_LEFT && inAvesso(), "a Vela nao chegou espelhada");
+    CHECK(prevTileChar == 'Q', "a fenda vai devolver na hora");
+    px = spx; py = spy; facing = sf;
+  }
+  // ficar em cima da fenda nao devolve; sair e voltar devolve
+  state = ST_PLAY;
+  updatePlay();
+  CHECK(inAvesso(), "a fenda devolveu sem a Vela sair dela");
+  walkDir(16, false);
+  CHECK(inAvesso() && tileAt((int)(px / TILE), (int)(py / TILE)) != 'Q', "nao saiu da fenda");
+  walkDir(16, true);
+  CHECK(!inAvesso() && regionAt(px, py) == 11, "a fenda de volta nao levou ao Ossuario");
+  // reflexo de regiao: nome ao contrario no aviso, nevoa do mapa
+  resetAll();
+  pagesMask = 1u << PORTAL_PAGE;
+  visitedMask = 0xFFF | (1u << av);
+  px = (MAP_W - 1 - 23) * TILE + 8; py = (20 + AV_Y0) * TILE + 8;   // reflexo da praca
+  curRegion = regionAt(px, py); curAvRegion = 3; curZone = zoneAt(px, py);
+  prevTileChar = tileAt((int)(px / TILE), (int)(py / TILE));
+  updatePlay();
+  CHECK(curAvRegion == 7 && (avVisitedMask & (1u << 7)), "reflexo da Praca nao marcado");
+  CHECK(std::string(toast) == "Salev sad acarp", "aviso avesso: '%s'", toast);
+  CHECK(g_nvs["cryptbound/avvis"] == (1u << 7), "avvis nao salvou");
+  CHECK(tileSeen((MAP_W - 1 - 30) * TILE / TILE, 25 + AV_Y0) &&
+        !tileSeen(MAP_W - 1 - 50, 20 + AV_Y0), "nevoa do Avesso errada");
+  drawPlay();   // escuridao + tinta no framebuffer (ASan confere os limites)
   state = ST_MAP; drawMap(); drawDiary(); state = ST_PLAY;
 
   // Reflexo: anda espelhado (x ao contrario, y igual) e so no Avesso
@@ -713,29 +781,85 @@ static void testAvesso() {
   CHECK(e.x < ex && e.y > ey, "Reflexo nao espelhou (%.1f,%.1f)", e.x - ex, e.y - ey);
   stepDx = stepDy = 0;
   float sx0 = e.x;
+  float spy = py;
   py = 20 * TILE;   // de volta a cripta: o Reflexo congela
   stepDx = 2.0f;
   updateEco(e);
   CHECK(e.x == sx0, "Reflexo se mexeu fora do Avesso");
   stepDx = 0;
+  py = spy;
+
+  // o Mudo: dorme ate o primeiro dobre; depois caca, fere e some
+  CHECK(!mudoActive(), "o Mudo acordou sem dobres");
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  state = ST_PLAY;
+  px = DOBRE_TILE[0][0] * TILE + 8; py = DOBRE_TILE[0][1] * TILE + 10;
+  prevTileChar = tileAt((int)(px / TILE), (int)(py / TILE));
+  curRegion = regionAt(px, py); curZone = zoneAt(px, py);
+  curAvRegion = avRegionAt(px, py);
+  updatePlay();
+  CHECK(dobresMask == 1, "primeiro dobre nao foi pego");
+  CHECK(state == ST_DIALOG && dlgLines == SC_MUDO.lines, "o Mudo nao se apresentou");
+  CHECK(mudoActive(), "o Mudo nao acordou");
+  state = ST_PLAY;
+  updateMudo();
+  CHECK(mudoOn && mudoY >= AV_Y0 * TILE, "o Mudo nao nasceu no Avesso");
+  float d0 = dist2(px, py, mudoX, mudoY);
+  for (int k = 0; k < 4; k++) CHECK(dist2(px, py, MUDO_LAIR[k][0] * TILE + 8,
+                                          MUDO_LAIR[k][1] * TILE + 12) <= d0 + 1,
+                                    "o Mudo nao nasceu na toca mais longe");
+  g_fakeMs += 3000;
+  updateMudo();
+  CHECK(dist2(px, py, mudoX, mudoY) < d0, "o Mudo nao anda ate a Vela");
+  // atravessa parede: anda reto mesmo com parede no meio
+  mudoX = px + 40; mudoY = py;
+  float mx0 = mudoX;
+  updateMudo();
+  CHECK(mudoX < mx0, "o Mudo parou");
+  // golpe comum: so treme; explosao: empurra e para
+  mudoX = px + 10; mudoY = py - 2; facing = DIR_RIGHT;
+  hurtUntil = g_fakeMs + 5000;
+  hitMudo(px + 14, py, false);
+  CHECK(g_fakeMs < mudoStunUntil && dist2(px, py, mudoX, mudoY) < 15 * 15, "golpe empurrou o Mudo");
+  hitMudo(px, py, true);
+  CHECK(dist2(px, py, mudoX, mudoY) > 50 * 50 && mudoStunUntil > g_fakeMs + 2000,
+        "a explosao nao empurrou o Mudo");
+  // encostar fere e ele some para longe
+  mudoStunUntil = 0; hurtUntil = 0;
+  int lv = lives;
+  mudoX = px + 3; mudoY = py;
+  updateMudo();
+  CHECK(lives == lv - 1, "o Mudo nao fere");
+  CHECK(mudoGoneUntil > g_fakeMs && dist2(px, py, mudoX, mudoY) > 100 * 100,
+        "o Mudo nao sumiu depois de ferir");
+  CHECK(mudoFear() == 0, "medo com o Mudo sumido");
+  g_fakeMs += 5000;
+  mudoX = px + 30; mudoY = py;
+  CHECK(mudoFear() > 0.5f, "sem medo perto do Mudo");
+  drawPlay();   // com o Mudo na tela, borda sangrando
+  // fora do Avesso ele nao existe
+  float spy2 = py;
+  py = 20 * TILE;
+  CHECK(!mudoActive() && mudoFear() == 0, "o Mudo saiu do Avesso");
+  py = spy2;
+  lives = maxLives; hurtUntil = 0;
 
   // dobres + Sombra: sem os 3, so conversa; com os 3, badalo
-  resetAll();
   for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
-  px = sb.tx * TILE + 8 - 18; py = sb.ty * TILE + 12; facing = DIR_RIGHT;
+  px = sb.tx * TILE + 8 + 18; py = sb.ty * TILE + 12; facing = DIR_LEFT;
   CHECK(boxFree(px, py), "posicao de teste da Sombra bloqueada");
   state = ST_PLAY;
   interactOrAttack();
   CHECK(state == ST_DIALOG && dlgLines == NPCS[N_NPCS - 1].lines && !hasBadalo,
         "Sombra sem dobres nao falou ou deu o badalo");
   CHECK(chargeMs() == CHARGE_MS, "carga mudou sem o badalo");
-  for (int i = 0; i < N_DOBRES; i++) {
+  for (int i = 1; i < N_DOBRES; i++) {
     float sx = px, sy = py;
     state = ST_PLAY;
     px = DOBRE_TILE[i][0] * TILE + 8; py = DOBRE_TILE[i][1] * TILE + 10;
     prevTileChar = tileAt((int)(px / TILE), (int)(py / TILE));
     curRegion = regionAt(px, py); curZone = zoneAt(px, py);
-    visitedMask |= 1u << av;
+    curAvRegion = avRegionAt(px, py);
     updatePlay();
     CHECK(dobresMask & (1u << i), "dobre %d nao foi pego", i);
     px = sx; py = sy;
@@ -746,21 +870,21 @@ static void testAvesso() {
   CHECK(hasBadalo && state == ST_DIALOG && dlgLines == SC_BADALO.lines, "badalo nao veio");
   CHECK(g_nvs["cryptbound/badalo"] == 1, "badalo nao salvou");
   CHECK(chargeMs() == CHARGE_BADALO_MS && chargeMs() < CHARGE_MS, "badalo nao acelera a carga");
+  CHECK(!mudoActive(), "o Mudo continua depois do badalo");
   state = ST_PLAY;
   interactOrAttack();
   CHECK(dlgLines == NPC_AFTER[N_NPCS - 1], "Sombra nao reage ao badalo");
   // carregado de volta
   uint8_t dm = dobresMask;
-  dobresMask = 0; hasBadalo = false;
+  uint16_t avm = avVisitedMask;
+  dobresMask = 0; hasBadalo = false; avVisitedMask = 0;
   loadProgress();
-  CHECK(dobresMask == dm && hasBadalo, "load perdeu dobres/badalo");
-  // portal de volta: Avesso -> Ossuario
-  state = ST_PLAY;
-  px = (PORTAL_TILE[1][0] - 1) * TILE + 8; py = PORTAL_TILE[1][1] * TILE + 10;
-  prevTileChar = '.';
-  curRegion = regionAt(px, py); curZone = zoneAt(px, py);
-  walkRight(30);
-  CHECK(!inAvesso() && regionAt(px, py) == 11, "portal de volta nao levou ao Ossuario");
+  CHECK(dobresMask == dm && hasBadalo && avVisitedMask == avm, "load perdeu o Avesso");
+  // save da v0.7.0 dentro do Avesso pequeno (agora parede): volta ao inicio
+  g_nvs["cryptbound/posx"] = 1 * TILE + 8;   // canto que era chao e agora e parede
+  g_nvs["cryptbound/posy"] = 49 * TILE + 8;
+  loadProgress();
+  CHECK(boxFree(px, py), "save antigo deixou a Vela na parede");
   // final: com o badalo, o sino toca inteiro
   flamesMask = (1u << TOTAL_FLAMES) - 1;
   ghosts[GUARDIAN].alive = false;
@@ -768,8 +892,13 @@ static void testAvesso() {
   state = ST_PLAY;
   interactOrAttack();
   CHECK(state == ST_CUTSCENE && cutScript == &SC_OUTRO_BELL, "final do sino nao veio");
+  // o altar negro nao acende final nenhum
+  state = ST_PLAY; finished = false;
+  px = 2 * TILE + 8; py = (21 + AV_Y0) * TILE + 8; facing = DIR_UP;
+  interactOrAttack();
+  CHECK(state != ST_CUTSCENE, "o altar negro acendeu um final");
   resetProgress();
-  CHECK(dobresMask == 0 && !hasBadalo, "novo jogo nao zerou o Avesso");
+  CHECK(dobresMask == 0 && !hasBadalo && avVisitedMask == 0, "novo jogo nao zerou o Avesso");
 }
 
 static void testStory() {

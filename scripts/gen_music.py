@@ -319,6 +319,9 @@ def build_sfx():
         "PORTAL": seq((0, "D6", 70, 1), (60, "Ab5", 70, 6), (120, "D5", 70, 1),
                       (180, "Ab4", 70, 6), (240, "D4", 260, 1), (240, "D6", 260, 6)),
         "DOBRE": seq((0, "D4", 500, 6), (0, "A4", 500, 1), (40, "D5", 380, 1)),
+        # v0.8.0: o mundo inverso (coracao da Vela e o Mudo)
+        "HEARTBEAT": seq((0, "D2", 70, 1), (150, "D2", 90, 1)),
+        "MUDO": seq((0, "Ab2", 420, 1), (0, "A2", 420, 6), (200, "D2", 500, 1)),
     }
 
 SONGS = build_songs() + build_fanfares()

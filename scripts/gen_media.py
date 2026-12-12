@@ -114,7 +114,9 @@ def main():
         "segredo-festa-menu", "segredo-festa", "segredo-danca",
         # v0.7.0: o Avesso
         "fenda-dormindo", "fenda", "avesso-chegada", "avesso", "avesso-dobre",
-        "avesso-sombra", "mapa-avesso", "final-sino"]
+        "avesso-sombra", "mapa-avesso", "final-sino",
+        # v0.8.0: o mundo inverso
+        "avesso-mudo", "avesso-placa"]
     for n in screens:
         save(frame(n), n + ".png")
 
@@ -130,7 +132,7 @@ def main():
     # mundo inteiro, tiles de verdade (64x48 tiles = 1024x768)
     frame("mundo-completo").save(ASSETS / "mundo-completo.png")
     print("assets/mundo-completo.png")
-    # o Avesso inteiro (40x16 tiles = 640x256), com a tinta da outra dimensao
+    # o Avesso inteiro (a cripta espelhada, 64x48 tiles), so com a tinta
     frame("mundo-avesso").save(ASSETS / "mundo-avesso.png")
     print("assets/mundo-avesso.png")
 
@@ -165,6 +167,7 @@ def main():
         ("eco", "ECO", "o menino do Ossuario"),
         ("reflexo", "REFLEXO", "anda espelhado (Avesso)"),
         ("sombra", "SOMBRA DO SINEIRO", "guarda o badalo"),
+        ("mudo", "O MUDO", "caca no escuro"),
     ], "personagens.png")
 
     sheet("Itens, segredos e cenario", [
@@ -183,8 +186,12 @@ def main():
         ("tumulos", "TUMULO", "lapide, cruz ou obelisco"),
         ("catacumba", "CATACUMBAS", "caixoes nas paredes"),
         ("estatua", "OSSUARIO", "anjos sem rosto"),
-        ("portal", "FENDA DO ECO", "portal para o Avesso"),
+        ("portal", "FENDA", "3 portais para o Avesso"),
         ("dobre", "DOBRE PERDIDO", "3 no Avesso"),
+        ("vela-negra", "VELA NEGRA", "a luz do Avesso"),
+        ("cova", "COVA ABERTA", "os tumulos do avesso"),
+        ("altar-negro", "ALTAR NEGRO", "onde a Sombra espera"),
+        ("chama-negra", "CHAMA NEGRA", "sombra de alma acesa"),
     ], "itens.png")
     shutil.rmtree(raw, ignore_errors=True)
     mockups()

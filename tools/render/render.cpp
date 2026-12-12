@@ -234,7 +234,21 @@ static void renderEggs() {
   shot("segredo-danca");
 }
 
-// ---- o Avesso (v0.7.0) ----
+// ---- o Avesso (v0.7.0; v0.8.0: o mundo inverso, escuro) ----
+static void tintBuf(uint16_t* p, int n) {   // so a tinta, sem a escuridao
+  for (int i = 0; i < n; i++) {
+    uint16_t v = avTint((uint16_t)((p[i] >> 8) | (p[i] << 8)));
+    p[i] = (uint16_t)((v >> 8) | (v << 8));
+  }
+}
+// posicao no Avesso a partir de um tile da cripta (o reflexo dele)
+static void playAv(float ctx, float cty, Dir dir, int souls) {
+  play(MAP_W - 1 - ctx, cty + AV_Y0, dir, souls, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  visitedMask |= 1u << REGION_AVESSO;
+  curAvRegion = avRegionAt(px, py);
+  if (curAvRegion >= 0) avVisitedMask |= 1u << curAvRegion;
+}
 static void renderAvesso() {
   // a fenda dormindo e aberta, no Ossuario
   g_fakeMs = 910000;
@@ -247,36 +261,52 @@ static void renderAvesso() {
   toastNow("Ossuario");
   drawPlay();
   shot("fenda");
-  // chegando no Avesso (a cena do portal por cima)
+  // chegando no Avesso: o reflexo do Ossuario, escuro (cena por cima)
   g_fakeMs = 912000;
-  play(4, 55, DIR_RIGHT, 8, 1);
-  pagesMask = 1u << PORTAL_PAGE;
+  playAv(56, 44.2f, DIR_LEFT, 8);
   openScriptDialog(SC_PORTAL, RGB565(150, 90, 210));
-  dialogLine = 1;
+  dialogLine = 2;
   drawPlay();
   drawCurrentDialog();
   shot("avesso-chegada");
-  // a praca: Reflexos, o vazio e a Sombra no estrado
+  // o reflexo da praca: escuro, chamas negras, Reflexo e olhos no breu
   g_fakeMs = 913000;
-  play(13, 54, DIR_RIGHT, 8, 1);
-  pagesMask = 1u << PORTAL_PAGE;
-  ghosts[ECO_FIRST].x = 16 * TILE; ghosts[ECO_FIRST].y = 51 * TILE + 8;
-  ghosts[ECO_FIRST + 2].x = 11 * TILE + 8; ghosts[ECO_FIRST + 2].y = 58 * TILE;
-  toastNow("O Avesso");
+  playAv(27, 21.6f, DIR_LEFT, 8);
+  ghosts[ECO_FIRST].x = (MAP_W - 1 - 29) * TILE; ghosts[ECO_FIRST].y = (22 + AV_Y0) * TILE + 6;
+  {
+    char nm[24];
+    avName(7, nm, sizeof(nm));
+    toastNow(nm);
+  }
   drawPlay();
   shot("avesso");
-  // a sala leste: Reflexo e um dobre
-  g_fakeMs = 914000;
-  play(33, 55.6f, DIR_RIGHT, 8, 1);
-  pagesMask = 1u << PORTAL_PAGE;
-  dobresMask = 3;
-  toastNow("Dobre perdido 2/3");
+  // o Mudo chegando: a luz encolhe e a borda sangra
+  g_fakeMs = 914000 - 914000 % 560;   // fase da borda acesa
+  playAv(20, 33.6f, DIR_RIGHT, 8);
+  dobresMask = 1;
+  mudoOn = true; mudoGoneUntil = 0; mudoStunUntil = 0;
+  mudoX = px - 30; mudoY = py + 4;
+  drawPlay();
+  shot("avesso-mudo");
+  // reflexo do santuario: um dobre perdido no escuro
+  g_fakeMs = 915000;
+  playAv(40, 7.6f, DIR_UP, 8);
+  dobresMask = 1;
+  mudoOn = false;
+  toastNow("Dobre perdido 1/3");
   drawPlay();
   shot("avesso-dobre");
-  // a Sombra devolve o badalo
-  g_fakeMs = 915000;
-  play(18.2f, 55, DIR_RIGHT, 8, 1);
-  pagesMask = 1u << PORTAL_PAGE;
+  // a placa do Avesso, escrita ao contrario
+  g_fakeMs = 916000;
+  playAv(5, 20.6f, DIR_UP, 8);
+  openDialog(SIGNS[N_SIGNS - 3].title, SIGNS[N_SIGNS - 3].lines, 4, C_GOLD, 0);
+  dialogLine = 1;
+  drawPlay();
+  drawCurrentDialog();
+  shot("avesso-placa");
+  // a Sombra no altar negro devolve o badalo
+  g_fakeMs = 917000;
+  playAv(57.2f, 19.6f, DIR_LEFT, 8);
   dobresMask = 7;
   for (int i = ECO_FIRST; i < MAX_GHOST; i++) ghosts[i].alive = false;
   openScriptDialog(SC_BADALO, C_GOLD);
@@ -284,17 +314,16 @@ static void renderAvesso() {
   drawPlay();
   drawCurrentDialog();
   shot("avesso-sombra");
-  // mapa do Avesso
-  g_fakeMs = 916000;
-  play(20, 50, DIR_UP, 8, 1);
-  pagesMask = 1u << PORTAL_PAGE;
-  visitedMask |= 1u << REGION_AVESSO;
+  // mapa do Avesso: a cripta espelhada, com a nevoa dos reflexos
+  g_fakeMs = 918000;
+  playAv(36, 25, DIR_UP, 8);
+  avVisitedMask = (1u << 7) | (1u << 6) | (1u << 11) | (1u << 10) | (1u << 5);
   dobresMask = 1;
-  curRegion = REGION_AVESSO;
   state = ST_MAP;
   drawMap();
   shot("mapa-avesso");
   state = ST_PLAY;
+  resetProgress();
 }
 
 static void renderGif() {
@@ -441,30 +470,45 @@ static void renderWorld() {
   dump(big, "mundo-completo");
   gfxp = &canvas;
 
-  // o Avesso inteiro (v0.7.0), com a mesma tinta da tela do jogo
+  // o Avesso inteiro (v0.8.0: a cripta espelhada), so com a tinta: sem a
+  // escuridao, para dar para ver o mapa (no jogo, so a luz da Vela)
   lgfx::LGFX_Sprite av;
   av.setColorDepth(16);
   const int AH = MAP_H - AV_Y0;
-  if (!av.createSprite(AV_W * TILE, AH * TILE)) { std::puts("sem RAM"); std::exit(1); }
+  if (!av.createSprite(MAP_W * TILE, AH * TILE)) { std::puts("sem RAM"); std::exit(1); }
   pagesMask = 1u << PORTAL_PAGE;
+  flamesMask = firstN(TOTAL_FLAMES);
   gfxp = &av;
   for (int ty = AV_Y0; ty < MAP_H; ty++)
-    for (int tx = 0; tx < AV_W; tx++) drawTile(tx, ty, tx * TILE, (ty - AV_Y0) * TILE);
+    for (int tx = 0; tx < MAP_W; tx++) drawTile(tx, ty, tx * TILE, (ty - AV_Y0) * TILE);
+  for (int i = 0; i < N_SIGNS; i++)
+    if (SIGNS[i].ty >= AV_Y0) drawSignPost(SIGNS[i].tx * TILE + 8, (SIGNS[i].ty - AV_Y0) * TILE + 14);
   const NpcDef& sb = NPCS[N_NPCS - 1];
   drawNpcTop(sb.tx * TILE + 8, (sb.ty - AV_Y0) * TILE + 14, N_NPCS - 1);
   for (int i = ECO_FIRST; i < MAX_GHOST; i++)
     drawGhostTop((int)ghosts[i].x, (int)ghosts[i].y - AV_Y0 * TILE, false, i * 2.1f, 4);
-  tintBuffer((uint16_t*)av.getBuffer(), AV_W * TILE * AH * TILE);
+  drawMudoBody(MUDO_LAIR[1][0] * TILE + 8, (MUDO_LAIR[1][1] - AV_Y0) * TILE + 12, false);
+  tintBuf((uint16_t*)av.getBuffer(), MAP_W * TILE * AH * TILE);
+  drawMudoEyes(MUDO_LAIR[1][0] * TILE + 8, (MUDO_LAIR[1][1] - AV_Y0) * TILE + 12, false);
+  for (int i = 0; i < TOTAL_FLAMES; i++)
+    drawBlackFlame((MAP_W - 1 - FLAMES[i].tx) * TILE + 8, FLAMES[i].ty * TILE + 12, i * 1.3f);
   for (int i = 0; i < N_DOBRES; i++)
     drawDobreItem(DOBRE_TILE[i][0] * TILE + 8, (DOBRE_TILE[i][1] - AV_Y0) * TILE + 10, i * 1.9f);
-  drawVela((PORTAL_TILE[1][0] + 1) * TILE + 8, (PORTAL_TILE[1][1] - AV_Y0) * TILE + 10,
-           DIR_RIGHT, false, false);
+  drawVela((MAP_W - 1 - PORTAL_TILE[0][0] - 1) * TILE + 8, PORTAL_TILE[0][1] * TILE + 10,
+           DIR_LEFT, false, false);
   av.setTextSize(1);
   av.setTextDatum(top_left);
-  {
-    const char* nm = REGIONS[REGION_AVESSO].name;
-    int x = 1 * TILE + 3, y = 1 * TILE + 3;
-    av.fillRoundRect(x - 2, y - 2, av.textWidth(nm) + 5, 12, 3, RGB565(6, 7, 8));
+  for (int r = 0; r < REGION_AVESSO; r++) {   // os nomes ao contrario
+    char nm[24];
+    avName((int8_t)r, nm, sizeof(nm));
+    int x0 = REGIONS[r].x0 * TILE + 3, y = REGIONS[r].y0 * TILE + 3;
+    if (r == 3) y = 31 * TILE + 3;
+    if (r == 7) y = 13 * TILE + 3;
+    if (r == 9) y = 13 * TILE + 3;
+    if (r == 6) { x0 = 22 * TILE + 3; y = 37 * TILE + 3; }
+    int w = av.textWidth(nm);
+    int x = MAP_W * TILE - x0 - w;   // espelhado: o canto vira o outro canto
+    av.fillRoundRect(x - 2, y - 2, w + 5, 12, 3, RGB565(6, 7, 8));
     av.setTextColor(RGB565(200, 170, 240));
     av.drawString(nm, x, y);
   }
@@ -527,9 +571,20 @@ static void renderCards() {
     {"estatua", [] { cardTiles(44, 42); }},
     // v0.7.0: o Avesso (com a mesma tinta da tela)
     {"reflexo", [] { gfx.fillRect(0, 0, 56, 56, C_FLOOR); drawGhostTop(28, 44, false, 0.0f, 4, 1);
-                     tintBuffer((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+                     tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); }},
     {"sombra", [] { gfx.fillRect(0, 0, 56, 56, C_FLOOR); drawNpcTop(26, 50, N_NPCS - 1);
-                    tintBuffer((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+                    tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+    // v0.8.0: o mundo inverso
+    {"mudo", [] { gfx.fillRect(0, 0, 56, 56, C_FLOOR); drawMudoBody(28, 52, false);
+                  tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); drawMudoEyes(28, 52, false); }},
+    {"vela-negra", [] { cardTiles(MAP_W - 1 - 13, 16 + AV_Y0);
+                        tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+    {"altar-negro", [] { cardTiles(MAP_W - 1 - 60, 20 + AV_Y0);
+                         tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+    {"cova", [] { cardTiles(MAP_W - 1 - 6, 32 + AV_Y0);
+                  tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); }},
+    {"chama-negra", [] { gfx.fillRect(0, 0, 56, 56, C_FLOOR);
+                         tintBuf((uint16_t*)g_card->getBuffer(), 56 * 56); drawBlackFlame(28, 40, 0.0f); }},
     {"dobre", [] { drawDobreItem(28, 36, 0.0f); }},
     {"portal", [] { pagesMask = 1u << PORTAL_PAGE; cardTiles(57, 44); pagesMask = 0; }},
   };
@@ -718,16 +773,17 @@ static void trailerPortal() {
   });
   shotEnd();
 }
-// ...e anda pela praca: o Reflexo vem ao contrario, ao encontro dela
+// ...e anda pelo reflexo da praca, no escuro: o Reflexo vem ao contrario
 static void trailerMirror() {
   shotBegin("avesso");
-  play(12, 51, DIR_RIGHT, 9, 1);
+  play(MAP_W - 1 - 41, 22 + AV_Y0, DIR_RIGHT, 9, 1);
   pagesMask = 1u << PORTAL_PAGE;
   visitedMask = 0x1FFF;
+  avVisitedMask = 0xFFF;
   maxLives = 5; lives = 5;
   ghosts[ECO_FIRST + 1].alive = ghosts[ECO_FIRST + 2].alive = false;
   Ghost& e = ghosts[ECO_FIRST];
-  e.x = 21 * TILE + 8; e.y = 51 * TILE + 8;
+  e.x = e.hx = tcx(MAP_W - 1 - 31); e.y = e.hy = (22 + AV_Y0) * TILE + 10;
   static double lastA;
   lastA = -1;
   runFor(3.0, [&](double t) {
@@ -736,9 +792,37 @@ static void trailerMirror() {
     if (t < 0.4) return p;                         // parado: ele tambem
     if (e.alive && d > 22) p.r = true;             // direita: ele vem pela esquerda
     else if (e.alive && t - lastA > 0.3) { p.a = true; lastA = t; }
-    else if (!e.alive && t > 2.0) p.d = true;
     return p;
   });
+  shotEnd();
+}
+// o Mudo: so os olhos no breu, o coracao acelera, e a chama cheia o empurra
+static void trailerMudo() {
+  shotBegin("mudo");
+  play(MAP_W - 1 - 30, 22 + AV_Y0, DIR_LEFT, 9, 1);
+  pagesMask = 1u << PORTAL_PAGE;
+  visitedMask = 0x1FFF;
+  avVisitedMask = 0xFFF;
+  maxLives = 5; lives = 5;
+  dobresMask = 1;
+  for (int i = ECO_FIRST; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  mudoOn = true; mudoGoneUntil = 0; mudoStunUntil = 0; mudoBeatMs = 0;
+  mudoX = px - 118; mudoY = py + 2;
+  static bool released;
+  released = false;
+  runFor(5.6, [&](double t) {
+    Pad p;
+    float d = sqrtf(dist2(px, py, mudoX, mudoY));
+    if (t > 0.6 && !released) {
+      if (d > 34) p.a = true;                      // junta a chama esperando
+      else released = true;                        // solta: explosao
+    }
+    return p;
+  });
+  if (!released || g_fakeMs > mudoStunUntil + 3000) {
+    std::fprintf(stderr, "trailer: o Mudo nao foi empurrado\n");
+    g_trailerFail = true;
+  }
   shotEnd();
 }
 
@@ -865,6 +949,7 @@ static void renderTrailer() {
   trailerGhosts();
   trailerPortal();
   trailerMirror();
+  trailerMudo();
   trailerGuardian();
   trailerPage();
   trailerCat();
