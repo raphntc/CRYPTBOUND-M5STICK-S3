@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.4.0-5c1218?style=for-the-badge" alt="Versão v0.4.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.5.0-5c1218?style=for-the-badge" alt="Versão v0.5.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -27,6 +27,9 @@
 
 https://github.com/user-attachments/assets/c8786667-5016-4f51-b5c7-c4bf926765a1
 
+> O vídeo acima é de uma versão anterior; o da v0.5.0, gerado das telas do firmware, está em
+> [`assets/loading-menu.mp4`](assets/loading-menu.mp4).
+
 <p align="center">
   <img src="assets/loading.gif" alt="Loading cinematográfico do CRYPTBOUND: olhos da caveira no escuro, título surgindo, velas acendendo e barra de progresso" width="560">
 </p>
@@ -38,7 +41,54 @@ de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
 com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
 Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
-## ✨ Novidades da v0.4.0 — a grande revisão
+## ✨ Novidades da v0.5.0 — modelagem, história e mapa
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/prologo-sino.png" alt="Prólogo: a torre do sino com o sino rachado, almas apagando e a lua" width="100%"><br>
+      <sub><b>Prólogo — O Sino Rachado</b>: a história agora começa antes da Vela acordar</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/regiao-catacumbas.png" alt="Catacumbas: caixões nas paredes, teias, ossos, pilares e a alavanca" width="100%"><br>
+      <sub><b>Catacumbas</b> — debaixo do Poço, com a alavanca do atalho</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/memorias.png" alt="Tela das Memórias do Sineiro com as páginas encontradas" width="100%"><br>
+      <sub><b>6 Memórias do Sineiro</b> — páginas pelo mundo, para ler e reler</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/mapa-catacumbas.png" alt="Mapa novo rolando até as Catacumbas, com legenda e a região atual destacada" width="100%"><br>
+      <sub><b>Mapa novo</b> — rola sozinho, legenda e a região atual pulsando</sub>
+    </td>
+  </tr>
+</table>
+
+- 🎨 **Modelagem nova de todos os bonecos**: contorno, luz e sombra em tudo. A Vela tem
+  **caminhada em 4 quadros**, respira parada e balança as mãozinhas; os fantasmas ondulam
+  a barra e **os olhos seguem a Vela**; o Guardião ganhou **coroa com joias, correntes e o
+  sino rachado no peito**; cada NPC tem silhueta própria (xale e bengala, óculos e livro,
+  avental e martelo, chapéu e pá, fantasminha translúcido)
+- 🧱 **Cenário com volume**: paredes com topo e face de tijolos, sombra no chão ao pé
+  delas, **espuma na margem da água**, túmulos em 3 formatos, tochas acesas, flores
+  pálidas raras, ponte com pregos, portas com ferragens
+- 🗺️ **Mundo maior (64×48)**: **Catacumbas** e **Ossuário** debaixo do Poço, com caixões,
+  teias, ossos, estátuas de anjo e uma **alavanca que abre um portão-atalho** para o
+  Cemitério (fica aberto no save)
+- 📜 **Mais história**: prólogo ilustrado, **6 Memórias do Sineiro** espalhadas (contam
+  quem era o Guardião), cenas curtas ao pegar cada chave, ao vencer o Guardião e na
+  alavanca, e um **epílogo** quando o final verdadeiro vem com as 6 memórias
+- 🧑‍🤝‍🧑 **NPCs novos**: o **Coveiro** no Cemitério e o **Eco** no Ossuário
+- 🧭 **Mapa refeito**: rola sozinho para caber o mundo maior, legenda (alma, chave, baú,
+  memória, vela, você), região atual pulsando e contador de memórias
+- 🖼️ **Imagens do README saem do próprio firmware**: `tools/render` compila o `.ino` no PC
+  com a LovyanGFX de verdade e grava as telas — o que você vê aqui é o mesmo desenho do
+  aparelho, pixel a pixel (só não é foto do aparelho)
+- 🛟 Save continua compatível (memórias e portão entram no mesmo save v3)
+
+## ✨ Da v0.4.0 — a grande revisão
 
 <table>
   <tr>
@@ -82,9 +132,9 @@ Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
   save/migração, trilha, combate, Guardião, baús, checkpoints, controle web, 60 mil
   quadros de simulação e textos que vazariam da tela — rodam no CI com AddressSanitizer
 
-> 🕯️ As imagens deste README são renderizadas a partir do mesmo mapa e do mesmo desenho
-> que o firmware faz na tela (`scripts/gen_media.py` lê o mundo direto do `cryptbound.ino`).
-> Não são fotos do aparelho.
+> 🕯️ As imagens deste README são desenhadas pelo próprio código do firmware rodando no PC
+> (`tools/render` + `scripts/gen_media.py`, com a mesma biblioteca gráfica do M5StickS3).
+> Não são fotos do aparelho: cores e brilho reais dependem da tela.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
@@ -129,6 +179,8 @@ O M5StickS3 sobe a própria rede Wi-Fi e o celular vira um **controle retrô per
 
 ## 📖 A história
 
+Antes, a cripta cantava: mil velas e um sino de bronze guardavam o sono dos mortos.
+Até a noite em que o sino rachou e o Sineiro apagou cada alma — menos uma pequena chama.
 A caveirinha **Vela** acorda num cemitério onde o **Guardião do Silêncio** apagou todas as almas.
 
 Não há fase nem caminho único: o mundo é aberto e você explora na ordem que quiser.
@@ -138,6 +190,35 @@ vença o **Guardião** e leve pelo menos **8 almas** ao altar do trono, a leste.
 Com **todas as 14**, o final é outro: o **final verdadeiro**.
 
 > *“VELA: As almas da cripta apagaram. Todas elas. Vou reacender cada chama. Uma por uma.”*
+
+Pelo caminho há **6 páginas de memória** do Sineiro. Cada uma abre na hora em que você a pega
+e fica guardada para reler (no mapa, BtnB duas vezes). Elas contam a festa da lua nova, o sino
+fundido com o bronze dos caixões, a tempestade que o rachou, e por que alguém escolheria o
+silêncio. Junte as 6, acenda as 14 almas e o final verdadeiro ganha um **epílogo**: o Sineiro
+diz o próprio nome.
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/prologo.png" alt="Prólogo: a torre do sino à noite e as almas da cripta" width="100%"><br>
+      <sub><b>Prólogo — O Sino Rachado</b></sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/memoria.png" alt="A Vela pega uma página de memória no Cemitério e a leitura abre" width="100%"><br>
+      <sub><b>Memória do Sineiro</b> — a página abre na hora</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/alavanca.png" alt="A alavanca das Catacumbas puxada: o portão do atalho range" width="100%"><br>
+      <sub><b>A alavanca</b> — *CRAAANK*, o atalho abre</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/eco.png" alt="Eco, o fantasminha do Ossuário, falando com a Vela" width="100%"><br>
+      <sub><b>Eco</b> — “...uma por uma... por uma...”</sub>
+    </td>
+  </tr>
+</table>
 
 <table>
   <tr>
@@ -166,8 +247,18 @@ Com **todas as 14**, o final é outro: o **final verdadeiro**.
       <sub><b>Final verdadeiro</b> — 14 almas, o sino da torre</sub>
     </td>
     <td align="center" width="50%">
+      <img src="assets/epilogo.png" alt="Epílogo: o Sineiro fala com a Vela" width="100%"><br>
+      <sub><b>Epílogo</b> — com as 6 memórias, o Sineiro descansa</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
       <img src="assets/bau.png" alt="Baú aberto no Bosque Secreto: coração extra" width="100%"><br>
       <sub><b>Baú no Bosque Secreto</b> — coração extra</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/guardiao.png" alt="Luta com o Guardião diante do altar" width="100%"><br>
+      <sub><b>O Guardião</b> — vença-o para acender o altar</sub>
     </td>
   </tr>
 </table>
@@ -176,32 +267,35 @@ Com **todas as 14**, o final é outro: o **final verdadeiro**.
 
 ## 🗺️ O mundo — aberto, de verdade
 
-Um mapa contínuo de **64×40 tiles (1024×640 px)**, visto de cima, com câmera que segue
+Um mapa contínuo de **64×48 tiles (1024×768 px)**, visto de cima, com câmera que segue
 a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste e diagonais
 (no celular), colisão com paredes, árvores, túmulos, estantes, pilares e a água do Poço.
 
 <p align="center">
-  <img src="assets/mundo-completo.png" alt="O mundo inteiro do CRYPTBOUND: 64x40 tiles, regiões, portas, lago e altar" width="860">
+  <img src="assets/mundo-completo.png" alt="O mundo inteiro do CRYPTBOUND: 64x48 tiles, 12 regiões, portas, lago, catacumbas e altar" width="860">
 </p>
 
-- **10 regiões** interligadas sem telas de fase: Cemitério, Túmulo Secreto, Bosque Secreto,
+- **12 regiões** interligadas sem telas de fase: Cemitério, Túmulo Secreto, Bosque Secreto,
   Salão das Velas, Biblioteca Morta, Praça das Velas, Poço das Almas, Santuário,
-  Antecâmara e Trono do Guardião
+  Antecâmara, Trono do Guardião e, debaixo do Poço, **Catacumbas** e **Ossuário**
+- **Atalho destravável**: a alavanca no fundo das Catacumbas sobe o portão que dá direto
+  no Cemitério
 - **Segredos**: um bosque escondido ao norte do Salão e uma **parede falsa** no Túmulo
 - **Portas trancadas** no caminho: a de pedra e a do silêncio pedem a chave certa
 - **Fantasma vagueando** por cada região — eles perseguem devagar quando você chega perto
   (e não se empilham mais uns sobre os outros)
-- **Mapa do mundo** (segurar A+B) com **névoa de guerra**: chamas restantes e baús só
-  aparecem nas regiões já exploradas; BtnB abre o **Diário da Vela**
+- **Mapa do mundo** (segurar A+B) com **névoa de guerra**: chamas restantes, baús e
+  memórias só aparecem nas regiões já exploradas; o mapa rola sozinho até a Vela, tem
+  legenda e destaca a região atual; BtnB abre o **Diário da Vela** e, de novo, as **Memórias**
 - **Save automático** em NVS: posição exata, direção, almas, chaves, baús, itens, vida
-  máxima, checkpoint, regiões visitadas, capítulo, finais, tempo de jogo, mortes, volume
-  e Wi-Fi (saves das versões antigas migram mantendo o progresso)
+  máxima, checkpoint, regiões visitadas, memórias, portão do atalho, capítulo, finais,
+  tempo de jogo, mortes, volume e Wi-Fi (saves das versões antigas migram mantendo o progresso)
 
 <table>
   <tr>
     <td align="center" width="50%">
       <img src="assets/mapa.png" alt="Mapa do mundo dentro do jogo, com névoa nas regiões não visitadas" width="100%"><br>
-      <sub><b>Mapa no jogo</b> — névoa de guerra, chamas, baús, ponto de renascer e a Vela piscando</sub>
+      <sub><b>Mapa no jogo</b> — névoa de guerra, legenda, região atual, ponto de renascer e a Vela piscando</sub>
     </td>
     <td align="center" width="50%">
       <img src="assets/capitulos.png" alt="Tela de seleção de capítulos" width="100%"><br>
@@ -261,12 +355,26 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
       <sub><b>Trono do Guardião</b> 👑</sub>
     </td>
     <td align="center" width="33%">
+      <img src="assets/regiao-catacumbas.png" alt="Catacumbas com a alavanca do atalho" width="100%"><br>
+      <sub><b>Catacumbas</b> ⚙️ a alavanca do atalho</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/regiao-ossuario.png" alt="Ossuário com estátuas de anjo e o Eco" width="100%"><br>
+      <sub><b>Ossuário</b> 👻 o Eco</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
       <img src="assets/gameplay.png" alt="Vela explorando a Praça das Velas" width="100%"><br>
       <sub><b>Explorando</b> — câmera seguindo a Vela</sub>
     </td>
     <td align="center" width="33%">
       <img src="assets/guardiao.png" alt="Vela lutando com o Guardião diante do altar" width="100%"><br>
       <sub><b>A luta</b> 👑 vença o Guardião e leve 8+ almas ao altar</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="assets/bau.png" alt="Baú aberto no Bosque Secreto" width="100%"><br>
+      <sub><b>Baú</b> 🎁 coração extra</sub>
     </td>
   </tr>
 </table>
@@ -276,23 +384,25 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 ## 👻 Personagens
 
 <p align="center">
-  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela nas direções, Fantasma, Guardião, Vela Anciã, Bibliotecário e Ferreiro de Ossos" width="820">
+  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela parada e andando, Fantasma, Guardião e suas fases, Vela Anciã, Bibliotecário, Ferreiro, Coveiro e Eco" width="820">
 </p>
 
 | Personagem | Quem é |
 |---|---|
-| 🕯️ **Vela** | A caveirinha protagonista, animada nas 4 direções, com a chaminha acesa sobre a cabeça |
-| 👑 **Guardião do Silêncio** | O fantasma coroado que apagou as almas e guarda o altar do trono. Brilha em vermelho antes de avançar, fica tonto ao bater na parede e leva 3 golpes (só com 8+ almas) |
+| 🕯️ **Vela** | A caveirinha protagonista, com caminhada em 4 quadros nas 4 direções e a chaminha acesa sobre a cabeça |
+| 👑 **Guardião do Silêncio** | O fantasma coroado, com o sino rachado no peito, que apagou as almas e guarda o altar do trono. Brilha em vermelho antes de avançar, fica tonto ao bater na parede e leva 3 golpes (só com 8+ almas) |
 | 👵 **Vela Anciã** | Espera no Salão das Velas; sabe onde dorme a chave de pedra |
 | 📚 **Bibliotecário** | Guarda a Biblioteca Morta e conhece o segredo do Santuário |
 | 🔨 **Ferreiro de Ossos** | Espera na Antecâmara e sabe do que o Guardião tem medo |
+| ⚰️ **Coveiro** | Cava no Cemitério há cem anos; lembra do tempo em que o sino tocava |
+| 👻 **Eco** | Um fantasminha no Ossuário que só repete pedaços do que ouviu — preste atenção |
 | 👻 **Fantasmas famintos** | Vagueiam pelas regiões e perseguem devagar — ataque com a chama (BtnA) para libertá-los; às vezes deixam um coração |
 | 🩸 **Fantasmas de sangue** | Invocados pelo Guardião a cada golpe que ele sofre; mais rápidos e insistentes |
 
 ## 🔑 Itens e segredos
 
 <p align="center">
-  <img src="assets/itens.png" alt="Ficha de itens: chama da alma, chaves, porta trancada, altar, espinhos, baú, coração e vela acesa" width="820">
+  <img src="assets/itens.png" alt="Ficha de itens e cenário: chama, chaves, memória, porta, altar, espinhos, baú, coração, vela, alavanca, portão, túmulo, catacumbas e ossuário" width="820">
 </p>
 
 - **14 chamas das almas** escondidas pelo mundo — atrás de árvores, numa ilha do Poço,
@@ -303,6 +413,8 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
   (com as **14**, o final verdadeiro)
 - **3 baús**: dois **corações extras** (vida máxima 3 → 5) e a **bota de osso** (anda mais rápido)
 - **Corações** que os fantasmas às vezes deixam cair quando você está ferida
+- **6 Memórias do Sineiro** (pergaminhos com fita vermelha) — releia no mapa, BtnB duas vezes
+- **Alavanca** nas Catacumbas: abre o **portão** do atalho para o Cemitério
 - **Velas acesas** pelo caminho marcam o **ponto de renascer** (halo âmbar pulsando)
 - **Espinhos** e fantasmas custam vidas — você renasce na última vela acesa
   (ou na entrada do capítulo, se ainda não acendeu nenhuma)
@@ -379,7 +491,7 @@ As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
 | Capítulo | Regiões |
 |---|---|
 | **1 · O Despertar** | Cemitério, Túmulo Secreto, Bosque Secreto e Salão das Velas |
-| **2 · Além da Porta de Pedra** | Praça das Velas, Biblioteca Morta, Poço das Almas e Santuário |
+| **2 · Além da Porta de Pedra** | Praça das Velas, Biblioteca Morta, Poço das Almas, Santuário, Catacumbas e Ossuário |
 | **3 · O Guardião** | Antecâmara e Trono do Guardião |
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
@@ -414,10 +526,18 @@ mapa e bordas, todo item/NPC/baú em tile andável, **alcançabilidade** de cada
 região e do altar seguindo a ordem das chaves, save v3 e migração de saves antigos
 (e saves corrompidos), ordem das tabelas da trilha, combate e mira automática, ataque
 carregado, as fases do Guardião (sem nunca sair do trono), baús, checkpoints, corações,
-o protocolo do controle web (batimento, pacotes atrasados) e ~60 mil quadros do `loop()`
+o protocolo do controle web (batimento, pacotes atrasados), a história (prólogo → capítulo 1,
+memórias, alavanca e portão, epílogo, Catacumbas só com a chave de pedra) e ~60 mil quadros do `loop()`
 com entradas aleatórias — além de medir **todo texto desenhado** para pegar frases que
 vazariam da tela de 240×135. Roda no CI com AddressSanitizer/UBSan.
 CI verde não é teste no aparelho: brilho, som e desempenho reais só no M5StickS3.
+
+As imagens do README:
+
+```bash
+python3 scripts/gen_media.py      # precisa do M5GFX (~/Arduino/libraries/M5GFX ou M5GFX_SRC=...)
+python3 scripts/gen_video.py      # vídeo loading → menu (precisa de ffmpeg)
+```
 
 ## 🗂️ Estrutura do projeto
 
@@ -427,15 +547,16 @@ cryptbound/
 │   └── cryptbound.ino    o jogo inteiro (mundo aberto top-down, história, som, arte, portal)
 ├── assets/               banner, divisor, screenshots, GIFs e vídeo loading→menu
 ├── scripts/
-│   ├── gen_media.py      renderiza as imagens lendo o mapa do firmware
+│   ├── gen_media.py      gera as imagens do README com o renderizador do firmware
 │   ├── gen_music.py      compõe a trilha (tabelas do firmware + preview em áudio)
 │   └── gen_video.py      vídeo fiel do loading até o menu, com som
+├── tools/render/         o .ino compilado no PC com a LovyanGFX real: desenha as telas
 ├── tests/
 │   ├── test_logic.cpp    testes de lógica fora do hardware (inclui o próprio .ino)
 │   └── stubs/            M5Unified/Preferences/WiFi/WebServer de mentira para o PC
 ├── docs/
 │   └── PLANO.md          plano de evolução diária
-└── .github/workflows/    CI: testes (g++ + sanitizers) e compilação (arduino-cli + M5Unified)
+└── .github/workflows/    CI: testes (g++ + sanitizers), telas (tools/render) e compilação
 ```
 
 ## 🗺️ Roadmap

@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.4.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.5.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -49,6 +49,13 @@
 //  de guerra; volume em 4 niveis; bateria no HUD; brilho que
 //  economiza quando parado; controle web com "batimento"
 //  (nunca fica preso andando) e direcional deslizante.
+//
+//  v0.5.0 (modelagem, historia e mapa): bonecos com contorno,
+//  luz e sombra, caminhada em 4 quadros e olhos que seguem a
+//  Vela; paredes com volume, margem da agua e tiles novos;
+//  mundo 64x48 com Catacumbas e Ossuario, alavanca e portao-
+//  atalho; prologo, 6 Memorias do Sineiro, cenas nas chaves,
+//  Coveiro e Eco, epilogo; mapa que rola com legenda.
 // ============================================================
 
 #include <M5Unified.h>
@@ -62,7 +69,7 @@
 // ---------- Tipos (antes de qualquer funcao: licao do .ino) ----------
 enum GameState {
   ST_LOADING, ST_MENU, ST_HELP, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
-  ST_DIALOG, ST_DEAD, ST_DIARY
+  ST_DIALOG, ST_DEAD, ST_DIARY, ST_PAGES
 };
 enum Dir { DIR_DOWN = 0, DIR_LEFT = 1, DIR_UP = 2, DIR_RIGHT = 3 };
 
@@ -89,16 +96,19 @@ static const int SCR_W = 240;
 static const int SCR_H = 135;
 static const int TILE = 16;
 static const int MAP_W = 64;
-static const int MAP_H = 40;
+static const int MAP_H = 48;   // v0.5.0: +Catacumbas e Ossuario
 static const int WORLD_W = MAP_W * TILE;   // 1024
-static const int WORLD_H = MAP_H * TILE;   // 640
+static const int WORLD_H = MAP_H * TILE;   // 768
 static const int N_ZONES = 3;
-static const int N_REGIONS = 10;
+static const int N_REGIONS = 12;
 static const int TOTAL_FLAMES = 14;
 static const int FLAMES_FOR_THRONE = 8;
-static const int MAX_GHOST = 11;   // 8 errantes + Guardiao + 2 invocados
-static const int GUARDIAN = 8;     // indice do Guardiao em ghosts[]
-static const int N_WANDER = 8;
+static const int MAX_GHOST = 13;   // 10 errantes + Guardiao + 2 invocados
+static const int GUARDIAN = 10;    // indice do Guardiao em ghosts[]
+static const int N_WANDER = 10;
+static const int N_NPCS = 5;
+static const int N_SIGNS = 5;
+static const int N_PAGES = 6;      // memorias do Sineiro (v0.5.0)
 static const int MAX_PART = 48;
 static const int MAX_PICKUP = 4;
 static const int N_CHESTS = 3;
@@ -139,52 +149,63 @@ static const uint16_t C_TREE   = RGB565(17, 33, 26);
 static const uint16_t C_TREE2  = RGB565(27, 47, 35);
 static const uint16_t C_TRUNK  = RGB565(46, 35, 28);
 
-// ---------- O mundo (64x40 tiles, continuo, sem fases) ----------
+// ---------- O mundo (64x48 tiles, continuo, sem fases) ----------
 //  # parede   . piso da cripta   , grama do cemiterio   + caminho
 //  A arvore   t tumulo   B estante   C vela   P pilar   ^ espinhos
 //  ~ agua     = ponte    o arco aberto   f parede falsa (segredo)
 //  D porta da chave de pedra   E porta da chave do silencio   @ altar
+//  v0.5.0: b ossos no chao   w teia   x lapide quebrada   k caixao
+//          S estatua   T tocha na parede   L alavanca
+//          G portao do atalho (abre com a alavanca das catacumbas)
 static const char* WORLD[MAP_H] = {
-  "################################################################",
-  "#,,,,,,,,,,,,,#,,,,,,#..............#........#........#........#",
+  "#################################################T########T#####",
+  "#,,,,,,,,,,,,,#,,,,,,#w............w#w.......#........#........#",
   "#,............#,,,,,,#..............#........#........#........#",
   "#,............#,A,,,,#..............#........#........#........#",
   "#,............#,A,,,,#..BBBB.BBB.BB.#.C....C.#........#........#",
   "#,##f##.......#,,,,,,#..............#........#........#........#",
-  "#,............#,,,,A,#..............#.C....C.#........#...A....#",
+  "#,..........w.#,,,,A,#..............#.C....C.#........T...A....#",
   "#,............#,,,,,,#..............#........#........#........#",
-  "#,............#,,,,,,#..BBBB.BBB.BB.#.C....C.#..A.....#........#",
-  "#,............#,A,,,,#..............#........#........#........#",
-  "#,............#,,,,A,#..............#.C....C.#..P...P.#..P.....#",
-  "#,............#,,,,,,#..............#........#........#........#",
+  "#,............#,,,,,,#..BBBB.BBB.BB.#.C....C.T..A.....#........#",
+  "#,.k..k..k....#,A,,,,#..............#........#........#........#",
+  "#,......b.....#,,,,A,#......b.......#.C....C.#..P...P.#..P.....#",
+  "#,...........w#,,,,,,#..............#.......w#........#........#",
   "#######o#######......########o##########o#####........#........#",
   "#,,,,,,+,,,#######o###,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
-  "#,,,,,,+,,,#.........#,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,,,,,+,,,#w.......w#,,,,,,,+,,,,,,,,,,+,,,,#.....w..T........#",
   "#,,A,,,+,,,#.........#,,,,,,,+,,,,,,,,,,+,,,,#...t....#........#",
-  "#,,,,,,+,A,#.C.....C.#,,A,,,,+,,,,,,,,,,+,A,,#........#........#",
-  "#,,,,A,+,,,#......t..#,,,,,,,+,,,,,,,,,,+,,,,#........#........#",
-  "#,,,,,,+,,,#.........#,,,t,,,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,,,,,+,A,#.C.....C.#,,A,,,,+,,,,,,,,,,+,A,,#........#.S......#",
+  "#,,,,A,+,,,#......t..#,,,,,x,+,,,,,,,,,,+,,,,#........#........#",
+  "#,,,,,,+,b,#.........#,,,t,,,+,,,,,,,,,,+,,,,#........#........#",
   "#,,,,,,+^^,#.C.....C.#,,,,,,,+,,,,,,,,,,+,,,,#........o.....C..#",
   "#,+++++++++++++++++++D+++++++++++++++++++++++E++++++++++++++@++#",
   "#,,,,,,,,,,#.........#,,,,,,,,,,,,+,,,,,,,,,,#........o.....C..#",
   "#,,,t,,,,,,o.........#,,,,,,,,,,,,+,,,,,,,,,,#........#........#",
-  "#,,,,,,,,,,#.........#,,,,,,,,,,,,+,,,,,,t,,,#........#........#",
-  "#,,,,,,,,,,#.........#,,,,A,,,,,,,+,,,,,,,,,,#....^^..#........#",
-  "#,,,,,,,,,,#.C.....C.#,,,,,,,,^^,,+,,,,,,,,A,#........#........#",
-  "#,,A,,,,,,,#.........#,,,,,,,,,,,,+,,,,^,,,,,#........#........#",
-  "#,,,,,,,t,,#.........#............+..........#......t.#........#",
-  "#,,,,,,,,,,#.C.t...C.#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,,,,,,,#.........#,,,,,,,,,S,,+,,S,,,t,,,#........#........#",
+  "#,,,,,,,,,,#.........#,,,,A,,,,,,,+,,,,,,,,,,#....^^..#.S......#",
+  "#,,,,,,,,,,#.C.....C.#,,,,,,,,^^,,+,b,,,,,,A,#........#........#",
+  "#,,A,,,,,,,#.........#,,,,,,,,,,,,+,,,,^,,,,,#........T........#",
+  "#,,,,,,,t,,#...b.....#............+.........w#.b....t.#........#",
+  "#,,,,S,,,,,#.C.t...C.#.....~~~~~~~=~~~~~~~...#........#........#",
   "#,,,,,,,,,,#.........#.....~~~~~~.=.~~~~~~...#........#........#",
-  "#,,,,,A,,,,#.........#.....~~~~~~.=.~~~~~~...#..P...P.#..P.....#",
+  "#,b,,,A,,,,#.........#.....~~~~~~.=.~~~~~~...T..P...P.#..P.....#",
   "#,,,,,,,,,,,,,,,,,,,,#.....~~~~~~.=.~~~~~~...#........#........#",
-  "#,,,,,,,,,,,,,,,,,,,,#.....===============...#....A...#........#",
-  "#,,,,,,,,,t,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
-  "#,,,,t,,,,,,,,,,,A,,,#..A..~~~~~~~=~~~~~~~...#........#.....A..#",
-  "#,,,,,,,,,,,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
-  "#,,,,,,,,,,,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
-  "#,,,,,,,,,,,,,,,,,,,,#.......................#........#........#",
-  "#,,,,,,,,,,,,,,,,,,,,#.......................#........#........#",
-  "################################################################",
+  "#,,t,,t,,,,,,t,,t,,,,#.....===============...#....A...#........#",
+  "#,,,,,,,,,t,,,,,,,b,,#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,t,,,,,,,,,,,A,,,#..A..~~~~~~~=~~~~~~~...#........T.....A..#",
+  "#,,,,,,,b,,,,,,,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,x,,,,,,,,,x,,,,,,#.....~~~~~~~=~~~~~~~...#........#........#",
+  "#,,,,,,,,,,,b,,,,,,,,#...b...................#........#........#",
+  "#,,,,,,,,,,,,,,,,,,,,#w......................#........#........#",
+  "##########G#################T###########o#########T#############",
+  "##k###k##...##k###k###k###k###k####w.....................x....w#",
+  "#w....P.....P.....P.....P.....P.w.#..x.........b...............#",
+  "#......b..............b...........#.........S.......S..........#",
+  "#L................................o........................b...#",
+  "#..............b.............b....#...b........................#",
+  "#w.P.....P.....P.....P.....P....wP#.........S.......Sb.........#",
+  "####k###k###k###k###k###k###k###k##.x......b......x..........xw#",
+  "#############################################T#########T########",
 };
 
 static const Region REGIONS[N_REGIONS] = {
@@ -199,6 +220,9 @@ static const Region REGIONS[N_REGIONS] = {
   {"Praca das Velas",    22,  1, 44, 38, 1},
   {"Trono do Guardiao",  55,  1, 62, 38, 2},
   {"Antecamara",         46,  1, 62, 38, 2},
+  // v0.5.0: debaixo do poco (pertencem ao capitulo 2)
+  {"Catacumbas",          1, 39, 34, 46, 1},
+  {"Ossuario",           35, 39, 62, 46, 1},
 };
 static const char* ZONE_TITLE[N_ZONES] = {
   "Capitulo 1 - O Despertar",
@@ -208,37 +232,145 @@ static const char* ZONE_TITLE[N_ZONES] = {
 // ponto de entrada de cada capitulo (tile)
 static const int8_t ZONE_SPAWN[N_ZONES][2] = {{3, 20}, {23, 20}, {47, 20}};
 
-static const char* INTRO[N_ZONES][5] = {
-  { "VELA: ...onde estou?",
-    "VELA: As almas da cripta",
-    "apagaram. Todas elas.",
-    "VELA: Vou reacender cada",
-    "chama. Uma por uma." },
-  { "VELA: Alem da porta de pedra...",
-    "VELA: A praca das velas.",
-    "Antes, mil chamas dancavam aqui.",
-    "VELA: Agora so restam",
-    "fantasmas famintos..." },
-  { "GUARDIAO: Quem ousa acender",
-    "luz na minha cripta?",
-    "VELA: Eu. E nao vou apagar.",
-    "GUARDIAO: Entao atravesse",
-    "o meu silencio, caveirinha." },
+// ---------- Historia (v0.5.0): cenas com numero variavel de falas ----------
+struct Script { const char* title; const char* const* lines; uint8_t n; };
+#define SCRIPT(title, arr) {title, arr, (uint8_t)(sizeof(arr) / sizeof(arr[0]))}
+
+static const char* const PROLOGUE[] = {
+  "Antes, a cripta cantava.",
+  "Mil velas e um sino de bronze",
+  "guardavam o sono dos mortos.",
+  "Ate a noite em que o sino rachou",
+  "e o seu dobre virou um lamento.",
+  "O Sineiro apagou cada alma...",
+  "...menos uma pequena chama.",
 };
-static const char* OUTRO[5] = {
+static const char* const INTRO0[] = {
+  "VELA: ...onde estou?",
+  "VELA: As almas da cripta",
+  "apagaram. Todas elas.",
+  "VELA: Mas eu ainda queimo.",
+  "VELA: Vou reacender cada",
+  "chama. Uma por uma.",
+};
+static const char* const INTRO1[] = {
+  "VELA: Alem da porta de pedra...",
+  "VELA: A praca das velas.",
+  "Antes, mil chamas dancavam aqui.",
+  "VELA: Agora so restam",
+  "fantasmas famintos...",
+  "VELA: Quem fez isso com voces?",
+};
+static const char* const INTRO2[] = {
+  "GUARDIAO: Quem ousa acender",
+  "luz na minha cripta?",
+  "VELA: Eu. E nao vou apagar.",
+  "GUARDIAO: Ninguem lembra do sino.",
+  "Ninguem lembra de mim.",
+  "GUARDIAO: Entao atravesse",
+  "o meu silencio, caveirinha.",
+};
+static const char* const OUTRO[] = {
   "VELA: A ultima chama...",
   "VELA: ...acendeu.",
   "As almas voltam a dancar",
   "pela cripta inteira.",
   "VELA: Boa noite, Guardiao.",
 };
-// final verdadeiro (v0.4.0): as 14 almas acesas
-static const char* OUTRO_TRUE[5] = {
+// final verdadeiro: as 14 almas acesas
+static const char* const OUTRO_TRUE[] = {
   "VELA: Catorze chamas...",
   "VELA: ...todas acesas.",
   "O sino da torre volta a tocar",
   "e a cripta inteira amanhece.",
   "GUARDIAO: ...obrigado, Vela.",
+};
+// final verdadeiro + as 6 memorias lidas: o epilogo do Sineiro
+static const char* const OUTRO_EPILOGUE[] = {
+  "VELA: Catorze chamas...",
+  "VELA: ...todas acesas.",
+  "O sino da torre volta a tocar",
+  "e a cripta inteira amanhece.",
+  "OSMAR: Eu so queria silencio...",
+  "VELA: Agora eles cantam de novo.",
+  "OSMAR: Entao... posso descansar?",
+  "VELA: Pode. Boa noite, Sineiro.",
+};
+static const Script INTRO[N_ZONES] = {
+  SCRIPT("Capitulo 1 - O Despertar", INTRO0),
+  SCRIPT("Capitulo 2 - Alem da Porta de Pedra", INTRO1),
+  SCRIPT("Capitulo 3 - O Guardiao", INTRO2),
+};
+static const Script SC_PROLOGUE = SCRIPT("Prologo - O Sino Rachado", PROLOGUE);
+static const Script SC_OUTRO = SCRIPT("Final", OUTRO);
+static const Script SC_OUTRO_TRUE = SCRIPT("Final verdadeiro", OUTRO_TRUE);
+static const Script SC_EPILOGUE = SCRIPT("Final verdadeiro", OUTRO_EPILOGUE);
+
+// pequenas cenas no meio do jogo (caixa de dialogo)
+static const char* const TALE_KEY0[] = {
+  "VELA: Uma chave de pedra.",
+  "Fria como a mao de alguem",
+  "que esperou muito tempo.",
+  "VELA: A porta a leste, entao.",
+};
+static const char* const TALE_KEY1[] = {
+  "VELA: A chave do silencio...",
+  "Ela nao faz barulho nenhum.",
+  "Nem quando cai no chao.",
+  "VELA: O trono fica a leste.",
+};
+static const char* const TALE_GUARDIAN[] = {
+  "GUARDIAO: Basta... basta.",
+  "Eu so queria que dormissem.",
+  "VELA: Elas nao dormiam. Choravam.",
+  "GUARDIAO: ...entao acenda o altar.",
+};
+static const char* const TALE_LEVER[] = {
+  "VELA: Uma alavanca enferrujada.",
+  "*CRAAANK*",
+  "Um portao range la em cima:",
+  "o atalho para o cemiterio abriu.",
+};
+static const Script SC_KEY0 = SCRIPT("CHAVE DE PEDRA", TALE_KEY0);
+static const Script SC_KEY1 = SCRIPT("CHAVE DO SILENCIO", TALE_KEY1);
+static const Script SC_GUARDIAN = SCRIPT("O GUARDIAO", TALE_GUARDIAN);
+static const Script SC_LEVER = SCRIPT("ALAVANCA", TALE_LEVER);
+
+// alavanca das catacumbas (tile 'L')
+static const int8_t LEVER_TX = 1, LEVER_TY = 43;
+// memorias do Sineiro: paginas espalhadas pelo mundo (lore em ordem)
+struct PageDef { int8_t tx, ty; const char* title; const char* lines[4]; };
+static const PageDef PAGES[N_PAGES] = {
+  {12, 34, "MEMORIA 1/6 - A FESTA",
+   {"Toda lua nova a cripta acendia",
+    "mil velas, e o sino de bronze",
+    "dobrava para os mortos dormirem.",
+    "- Osmar, o Sineiro"}},
+  {23, 6, "MEMORIA 2/6 - O SINO",
+   {"Fundi o sino com o bronze dos",
+    "caixoes antigos. Ele canta grave.",
+    "Quando dobra, os mortos sorriem.",
+    "So eu posso toca-lo."}},
+  {43, 2, "MEMORIA 3/6 - A TEMPESTADE",
+   {"Um raio partiu o sino ao meio.",
+    "O dobre virou um grito rachado",
+    "e as almas acordaram chorando.",
+    "Nao consigo fazer o sino parar."}},
+  {50, 6, "MEMORIA 4/6 - O SILENCIO",
+   {"Calei o sino com a minha voz.",
+    "Apaguei as chamas uma a uma,",
+    "para que ninguem mais sofresse.",
+    "Agora sou so o Guardiao."}},
+  {20, 45, "MEMORIA 5/6 - A ULTIMA CHAMA",
+   {"Uma chama eu nao tive coragem",
+    "de apagar: a caveirinha Vela.",
+    "Se um dia ela acordar, talvez",
+    "o sino possa cantar de novo."}},
+  {60, 41, "MEMORIA 6/6 - O BADALO",
+   {"Escondi o badalo rachado aqui,",
+    "entre os ossos dos sineiros.",
+    "Sem ele o sino nunca mais toca.",
+    "...ou toca, se as 14 voltarem."}},
 };
 
 // 14 chamas das almas (id = indice, p/ save)
@@ -250,7 +382,7 @@ static const FlameDef FLAMES[TOTAL_FLAMES] = {
 // chaves: 0 = pedra (tumulo), 1 = silencio (santuario)
 static const int8_t KEY_TILE[2][2] = {{10, 3}, {40, 3}};
 
-static const NpcDef NPCS[3] = {
+static const NpcDef NPCS[N_NPCS] = {
   {16, 22, "VELA ANCIA",
    {"VELA ANCIA: Pequena Vela...",
     "A chave de pedra dorme no",
@@ -266,8 +398,19 @@ static const NpcDef NPCS[3] = {
     "chamas acesas, garota.",
     "Leve 8 almas ao altar do trono,",
     "a leste, e ele nao te apaga."}},
+  // v0.5.0
+  {6, 23, "COVEIRO",
+   {"COVEIRO: Cavo ha cem anos, menina.",
+    "O Sineiro tocava, eu cobria.",
+    "Desde que o sino calou...",
+    "ninguem mais quer ser enterrado."}},
+  {48, 43, "ECO",
+   {"ECO: ...uma por uma... por uma...",
+    "...o badalo... entre os ossos...",
+    "...a alavanca... a oeste...",
+    "...o portao... o portao..."}},
 };
-static const SignDef SIGNS[3] = {
+static const SignDef SIGNS[N_SIGNS] = {
   {5, 19, "PLACA DO CEMITERIO",
    {"\"Aqui dormem os que",
     "ainda esperam uma chama.\"",
@@ -283,9 +426,20 @@ static const SignDef SIGNS[3] = {
     "O Guardiao nao dorme.",
     "Traga almas ao altar,",
     "ou nao traga nada.\""}},
+  // v0.5.0
+  {39, 37, "DEGRAUS DO POCO",
+   {"\"Desca se tiver coragem.",
+    "Abaixo do poco dormem",
+    "os sineiros antigos.\"",
+    "Ossuario e Catacumbas."}},
+  {36, 41, "PLACA DO OSSUARIO",
+   {"\"Aqui jazem os sineiros",
+    "que tocaram antes de Osmar.\"",
+    "Uma alavanca a oeste abre",
+    "o portao do cemiterio."}},
 };
 // NPCs reagem ao progresso (v0.4.0): falas depois da chave/almas
-static const char* NPC_AFTER[3][4] = {
+static const char* NPC_AFTER[N_NPCS][4] = {
   {"VELA ANCIA: A chave de pedra!",
    "A porta a leste do caminho",
    "agora te obedece, pequena.",
@@ -298,6 +452,14 @@ static const char* NPC_AFTER[3][4] = {
    "Golpeie o Guardiao tres vezes.",
    "Quando ele brilhar, saia da frente:",
    "ele avanca como um touro."},
+  {"COVEIRO: Abriu o portao de baixo?",
+   "La embaixo dormem os sineiros.",
+   "O Eco so repete o que ja foi dito.",
+   "Ate o que ninguem quis ouvir."},
+  {"ECO: ...seis memorias... seis...",
+   "...ele era bom... era bom...",
+   "...catorze chamas... e o sino...",
+   "...canta de novo... de novo..."},
 };
 // baus (v0.4.0): abrem com BtnA; recompensa permanente
 static const ChestDef CHESTS[N_CHESTS] = {
@@ -305,11 +467,12 @@ static const ChestDef CHESTS[N_CHESTS] = {
   {19, 37, RW_BOOT,  "Bota de osso! Voce anda mais rapido"},
   {53, 37, RW_HEART, "Coracao extra! Vida maxima +1"},
 };
-// fantasmas: tile de origem (8 errantes; o 9o e o Guardiao, no trono;
+// fantasmas: tile de origem (10 errantes; o 11o e o Guardiao, no trono;
 // os 2 ultimos sao invocados pelo Guardiao e nascem perto dele)
 static const int8_t GHOST_HOME[N_WANDER + 1][2] = {
   {17, 25}, {7, 31}, {26, 22}, {39, 18}, {34, 35},
-  {41, 6}, {50, 28}, {58, 28}, {58, 20},
+  {41, 6}, {50, 28}, {58, 28}, {20, 43}, {55, 44},
+  {58, 20},
 };
 
 // ---------- Framebuffer (v0.4.0) ----------
@@ -342,8 +505,16 @@ static uint8_t keysMask = 0;
 static uint16_t visitedMask = 0;   // bit por regiao
 static uint8_t cutLine = 0;
 static bool cutIsOutro = false;
-static int8_t dialogKind = -1;     // 0 = NPC, 1 = placa
-static int8_t dialogIdx = -1;
+static const Script* cutScript = nullptr;   // cena em exibicao
+static bool cutPrologue = false;            // prologo antes do capitulo 1
+static uint8_t pagesMask = 0;               // memorias do Sineiro lidas
+static bool gateOpen = false;               // atalho catacumbas -> cemiterio
+// dialogo generico (NPC, placa, memoria, cenas curtas)
+static const char* dlgTitle = nullptr;
+static const char* const* dlgLines = nullptr;
+static uint8_t dlgCount = 0;
+static uint16_t dlgAccent = 0;
+static int8_t dlgPitch = 0;
 static uint8_t dialogLine = 0;
 static unsigned long stateMs = 0;
 static char toast[44] = "";
@@ -1056,6 +1227,9 @@ static void saveProgress() {
   prefs.putFloat("cpx", cpX);
   prefs.putFloat("cpy", cpY);
   prefs.putBool("truend", finishedTrue);
+  // v0.5.0 (mesma versao 3: chaves novas tem padrao seguro)
+  prefs.putUChar("pages", pagesMask);
+  prefs.putBool("gate", gateOpen);
   prefs.end();
 }
 static void loadProgress() {
@@ -1088,10 +1262,13 @@ static void loadProgress() {
     cpX = prefs.getFloat("cpx", -1);
     cpY = prefs.getFloat("cpy", -1);
     finishedTrue = prefs.getBool("truend", false);
+    pagesMask = prefs.getUChar("pages", 0) & ((1u << N_PAGES) - 1);
+    gateOpen = prefs.getBool("gate", false);
   } else {  // v0.3 ou antes: o som ON/OFF vira volume medio/mudo
     volumeLvl = soundOn ? 2 : 0;
     chestsMask = 0; hasBoot = false; maxLives = 3;
     deaths = 0; playSeconds = 0; cpX = cpY = -1; finishedTrue = false;
+    pagesMask = 0; gateOpen = false;
   }
   prefs.end();
   if (unlockedZone >= N_ZONES) unlockedZone = N_ZONES - 1;
@@ -1111,6 +1288,32 @@ static void resetProgress() {  // novo jogo: zera tudo menos som/Wi-Fi
   chestsMask = 0; hasBoot = false; maxLives = 3;
   deaths = 0; playSeconds = 0; playAccumMs = 0;
   cpX = cpY = -1; cpCandleTx = cpCandleTy = -1;
+  pagesMask = 0; gateOpen = false;
+}
+static int pagesTotal() {
+  int n = 0;
+  for (int i = 0; i < N_PAGES; i++) if (pagesMask & (1u << i)) n++;
+  return n;
+}
+// abre a caixa de dialogo com um bloco de falas (NPC, placa, memoria...)
+static void openDialog(const char* title, const char* const* lines,
+                       uint8_t n, uint16_t accent, int8_t pitch) {
+  dlgTitle = title; dlgLines = lines; dlgCount = n;
+  dlgAccent = accent; dlgPitch = pitch;
+  dialogLine = 0;
+  state = ST_DIALOG;
+  stateMs = millis();
+}
+static void openScriptDialog(const Script& sc, uint16_t accent) {
+  openDialog(sc.title, sc.lines, sc.n, accent, 3);
+}
+// cena de corte (tela cheia, com cenario)
+static void startCutscene(const Script* sc, bool outro) {
+  cutScript = sc;
+  cutIsOutro = outro;
+  cutLine = 0;
+  state = ST_CUTSCENE;
+  stateMs = millis();
 }
 static int flamesTotal() {
   int n = 0;
@@ -1133,9 +1336,12 @@ static bool tileSolid(char c) {
     case '#': case 'A': case 't': case 'B': case 'C':
     case 'P': case '~': case '@':
       return true;
+    case 'x': case 'k': case 'S': case 'T': case 'L':
+      return true;
     case 'D': return !(keysMask & 1);   // porta da chave de pedra
     case 'E': return !(keysMask & 2);   // porta da chave do silencio
-    default: return false;              // . , + = o f ^ andam
+    case 'G': return !gateOpen;         // portao do atalho
+    default: return false;              // . , + = o f ^ b w andam
   }
 }
 // caixa de colisao do boneco: 10x8 px nos "pes" (visao de cima)
@@ -1156,7 +1362,11 @@ static int8_t regionAt(float wx, float wy) {
       return (int8_t)i;
   return -1;
 }
-static uint8_t zoneAt(float wx) {
+// capitulo do lugar: pela regiao (Catacumbas sao do capitulo 2 mesmo a
+// oeste); fora de regiao (portas na divisa), pela coluna
+static uint8_t zoneAt(float wx, float wy) {
+  int8_t r = regionAt(wx, wy);
+  if (r >= 0) return REGIONS[r].zone;
   int tx = (int)(wx / TILE);
   return tx < 21 ? 0 : (tx < 45 ? 1 : 2);
 }
@@ -1195,9 +1405,9 @@ static void startZone(uint8_t z, bool withCutscene) {
   placeAtZone(z);
   if (z > unlockedZone) unlockedZone = z;
   saveProgress();
-  cutLine = 0; cutIsOutro = false;
-  state = withCutscene ? ST_CUTSCENE : ST_PLAY;
-  stateMs = millis();
+  cutPrologue = false;
+  if (withCutscene) startCutscene(&INTRO[z], false);
+  else { state = ST_PLAY; stateMs = millis(); }
 }
 
 // ---------- Particulas (coordenadas do mundo) ----------
@@ -1230,39 +1440,108 @@ static uint16_t hash2(int x, int y) {
   return h ^ (h >> 16);
 }
 
+static const uint16_t C_OUTLINE = RGB565(2, 3, 3);
+static uint16_t darken(uint16_t c) {   // ~75% do brilho
+  return ((c >> 1) & 0x7BEF) + ((c >> 2) & 0x39E7);
+}
+static uint16_t lighten(uint16_t c) {  // aproxima 1/3 do branco
+  int r = (c >> 11) & 31, g = (c >> 5) & 63, b = c & 31;
+  r += (31 - r) / 3; g += (63 - g) / 3; b += (31 - b) / 3;
+  return (uint16_t)((r << 11) | (g << 5) | b);
+}
+
+static bool isWallTile(char c) { return c == '#' || c == 'f' || c == 'T'; }
+static bool isGrassTile(char c) { return c == ',' || c == 'A' || c == 't'; }
+// tiles de decoracao herdam o chao dos vizinhos (grama ou pedra)
+static bool grassAround(int tx, int ty) {
+  return isGrassTile(tileAt(tx - 1, ty)) || isGrassTile(tileAt(tx + 1, ty)) ||
+         isGrassTile(tileAt(tx, ty - 1)) || isGrassTile(tileAt(tx, ty + 1));
+}
+
+// parede com volume: se ha parede embaixo, vemos o topo (telhado de
+// pedra); se nao, vemos a face de tijolos com uma tampa por cima.
+static void drawWallTile(int tx, int ty, int sx, int sy, uint16_t h, bool alt) {
+  bool below = isWallTile(tileAt(tx, ty + 1));
+  if (below) {  // topo da parede: laje escura com juntas
+    gfx.fillRect(sx, sy, TILE, TILE, RGB565(36, 38, 41));
+    gfx.drawFastHLine(sx, sy + 7, TILE, RGB565(26, 27, 30));
+    gfx.drawFastVLine(sx + (alt ? 5 : 10), sy, 7, RGB565(26, 27, 30));
+    gfx.drawFastVLine(sx + (alt ? 12 : 3), sy + 8, 8, RGB565(26, 27, 30));
+    if (h % 5 == 0) gfx.drawPixel(sx + 2 + h % 11, sy + 3, RGB565(56, 58, 60));
+    if (!isWallTile(tileAt(tx - 1, ty)))
+      gfx.drawFastVLine(sx, sy, TILE, RGB565(64, 67, 70));
+    if (!isWallTile(tileAt(tx + 1, ty)))
+      gfx.drawFastVLine(sx + 15, sy, TILE, RGB565(14, 15, 17));
+    return;
+  }
+  // tampa (topo visto de cima) + face de tijolos
+  gfx.fillRect(sx, sy, TILE, 5, RGB565(40, 42, 45));
+  gfx.drawFastHLine(sx, sy, TILE, RGB565(70, 73, 76));
+  gfx.drawFastHLine(sx, sy + 4, TILE, RGB565(84, 88, 90));
+  gfx.fillRect(sx, sy + 5, TILE, 11, C_WALL);
+  gfx.drawFastHLine(sx, sy + 9, TILE, C_WALL_D);
+  gfx.drawFastHLine(sx, sy + 13, TILE, C_WALL_D);
+  gfx.drawFastVLine(sx + (alt ? 4 : 11), sy + 5, 4, C_WALL_D);
+  gfx.drawFastVLine(sx + (alt ? 11 : 4), sy + 10, 3, C_WALL_D);
+  gfx.drawFastHLine(sx, sy + 15, TILE, RGB565(10, 11, 12));
+  gfx.drawFastHLine(sx + 1, sy + 6, 3, RGB565(66, 69, 72));  // luz no tijolo
+  if (h % 4 == 0)  // musgo escorrendo
+    gfx.drawFastVLine(sx + 2 + (h >> 3) % 11, sy + 5, 5, RGB565(24, 38, 29));
+  if (h % 8 == 0)
+    gfx.drawLine(sx + 3, sy + 13, sx + 7, sy + 9, RGB565(24, 25, 28));
+}
+
 static void drawTile(int tx, int ty, int sx, int sy) {
   char c = tileAt(tx, ty);
   uint16_t h = hash2(tx, ty);
   bool alt = ((tx + ty) & 1) != 0;
-  // chao base: pedra carvao / musgo morto, quase sem cor
-  uint16_t base = (c == ',' || c == 'A' || c == 't')
-      ? (alt ? C_GRASS : C_GRASS2)
-      : (alt ? C_FLOOR : C_FLOOR2);
+  if (isWallTile(c)) {
+    drawWallTile(tx, ty, sx, sy, h, alt);
+    if (c == 'T') {  // tocha na parede: brilho ambar tremendo
+      int fl = (millis() / 110 + tx) % 3;
+      gfx.fillCircle(sx + 8, sy + 7, 5 + (fl == 1), RGB565(70, 50, 22));
+      gfx.fillRect(sx + 7, sy + 8, 3, 6, C_TRUNK);
+      gfx.fillRect(sx + 6, sy + 7, 5, 2, RGB565(90, 90, 92));
+      gfx.fillTriangle(sx + 5, sy + 7, sx + 11, sy + 7,
+                       sx + 8 + (fl == 2) - (fl == 0), sy - 1 - (fl == 1), C_FLAME2);
+      gfx.fillTriangle(sx + 7, sy + 7, sx + 9, sy + 7, sx + 8, sy + 3,
+                       RGB565(255, 236, 170));
+    }
+    return;
+  }
+  // tiles de decoracao usam o chao dos vizinhos
+  bool deco = c == 'b' || c == 'w' || c == 'x' || c == 'k' || c == 'S' ||
+              c == 'L' || c == 'G';
+  bool grass = isGrassTile(c) || (deco && grassAround(tx, ty));
+  uint16_t base = grass ? (alt ? C_GRASS : C_GRASS2)
+                        : (alt ? C_FLOOR : C_FLOOR2);
   if (c == '+') base = C_PATH;
   if (c == '~') base = alt ? C_WATER : RGB565(8, 20, 30);
   gfx.fillRect(sx, sy, TILE, TILE, base);
   // textura do chao: rejunte de pedra, manchas e graos (hash = estavel)
-  if (c == '.' || c == 'C' || c == 'P' || c == 'B' || c == '^' ||
-      c == 'o' || c == '@') {
+  if (!grass && c != '+' && c != '~' && c != '=') {
     gfx.drawFastHLine(sx, sy + 15, TILE, RGB565(14, 15, 17));
-    gfx.drawFastVLine(sx + (alt ? 7 : 15), sy, TILE,
-                             RGB565(20, 21, 24));
+    gfx.drawFastVLine(sx + (alt ? 7 : 15), sy, TILE, RGB565(20, 21, 24));
     if (h % 4 == 0)
       gfx.fillRect(sx + 2 + (h >> 3) % 10, sy + 3 + (h >> 6) % 9,
-                          3, 2, RGB565(38, 39, 42));
+                   3, 2, RGB565(38, 39, 42));
     if (h % 7 == 0)  // musgo morto entre as pedras
-      gfx.drawFastHLine(sx + 2 + (h >> 5) % 9, sy + 13, 4,
-                               RGB565(24, 38, 29));
+      gfx.drawFastHLine(sx + 2 + (h >> 5) % 9, sy + 13, 4, RGB565(24, 38, 29));
   }
-  if (c == ',' || c == 'A' || c == 't') {
+  if (grass) {
     if (h % 3 == 0)  // terra revirada
       gfx.fillEllipse(sx + 4 + (h >> 3) % 8, sy + 5 + (h >> 6) % 8,
-                             3, 1, RGB565(34, 28, 22));
+                      3, 1, RGB565(34, 28, 22));
     if (h % 9 == 0)  // pedrinha / osso esquecido
       gfx.drawFastHLine(sx + 3 + (h >> 4) % 9, sy + 11, 3, C_BONE_D);
   }
+  // sombra que a parede de cima joga no chao (da profundidade)
+  if (c != '~' && isWallTile(tileAt(tx, ty - 1))) {
+    gfx.fillRect(sx, sy, TILE, 3, RGB565(12, 13, 15));
+    for (int i = (ty & 1); i < TILE; i += 2) gfx.drawPixel(sx + i, sy + 3, RGB565(12, 13, 15));
+  }
   switch (c) {
-    case ',':  // tufos secos e galhos caidos
+    case ',':  // tufos secos, galhos caidos e flores palidas raras
       if (h % 3 == 0) {
         int gx = sx + 3 + (h % 9), gy = sy + 5 + (h >> 4) % 8;
         gfx.drawFastVLine(gx, gy, 4, C_TREE2);
@@ -1271,6 +1550,14 @@ static void drawTile(int tx, int ty, int sx, int sy) {
       }
       if (h % 11 == 0)
         gfx.drawLine(sx + 2, sy + 13, sx + 9, sy + 10, C_TRUNK);
+      if (h % 23 == 0) {
+        int fx = sx + 4 + (h >> 7) % 8, fy = sy + 4 + (h >> 9) % 6;
+        gfx.drawFastVLine(fx, fy + 1, 3, C_TREE2);
+        gfx.drawPixel(fx - 1, fy, RGB565(170, 160, 190));
+        gfx.drawPixel(fx + 1, fy, RGB565(170, 160, 190));
+        gfx.drawPixel(fx, fy - 1, RGB565(170, 160, 190));
+        gfx.drawPixel(fx, fy, C_GOLD);
+      }
       break;
     case '.':  // rachaduras na pedra
       if (h % 5 == 0) {
@@ -1279,135 +1566,259 @@ static void drawTile(int tx, int ty, int sx, int sy) {
       }
       break;
     case '+':  // caminho de terra escura com pedrinhas
-      gfx.drawFastHLine(sx, sy, TILE, RGB565(44, 38, 32));
-      gfx.drawFastHLine(sx, sy + 15, TILE, RGB565(44, 38, 32));
+      if (tileAt(tx, ty - 1) != '+')
+        gfx.drawFastHLine(sx, sy, TILE, RGB565(44, 38, 32));
+      if (tileAt(tx, ty + 1) != '+')
+        gfx.drawFastHLine(sx, sy + 15, TILE, RGB565(44, 38, 32));
+      if (tileAt(tx - 1, ty) != '+')
+        gfx.drawFastVLine(sx, sy, TILE, RGB565(44, 38, 32));
+      if (tileAt(tx + 1, ty) != '+')
+        gfx.drawFastVLine(sx + 15, sy, TILE, RGB565(44, 38, 32));
       gfx.fillCircle(sx + 4 + (h % 8), sy + 4 + (h >> 3) % 8, 1,
-                            RGB565(88, 78, 66));
+                     RGB565(88, 78, 66));
       if (h % 4 == 0)
-        gfx.fillCircle(sx + 3 + (h >> 5) % 10, sy + 10, 1,
-                              RGB565(40, 34, 28));
+        gfx.fillCircle(sx + 3 + (h >> 5) % 10, sy + 10, 1, RGB565(40, 34, 28));
       break;
     case '=':  // ponte de madeira apodrecida sobre o poco
       gfx.fillRect(sx, sy, TILE, TILE, RGB565(72, 54, 38));
-      gfx.drawFastHLine(sx, sy + 3, TILE, RGB565(45, 34, 26));
-      gfx.drawFastHLine(sx, sy + 11, TILE, RGB565(45, 34, 26));
-      gfx.drawFastVLine(sx + (alt ? 5 : 11), sy, TILE,
-                               RGB565(52, 40, 30));
+      for (int i = 0; i < 4; i++)
+        gfx.drawFastHLine(sx, sy + 3 + i * 4, TILE, RGB565(45, 34, 26));
+      gfx.drawFastVLine(sx, sy, TILE, RGB565(36, 27, 20));
+      gfx.drawFastVLine(sx + 15, sy, TILE, RGB565(36, 27, 20));
+      gfx.drawPixel(sx + 3, sy + 1 + (h % 3) * 4, RGB565(110, 108, 100));  // prego
+      gfx.drawPixel(sx + 12, sy + 5 + (h % 2) * 4, RGB565(110, 108, 100));
       gfx.drawPixel(sx + 2 + (h % 11), sy + 7, RGB565(30, 38, 28));
       break;
-    case '~': {  // agua negra, reflexo frio e lento
+    case '~': {  // agua negra, reflexo frio e espuma na margem
       int ph = (millis() / 420 + tx + ty) % 2;
-      gfx.drawFastHLine(sx + 2 + ph * 3, sy + 5, 6, C_WATER2);
+      gfx.drawFastHLine(sx + 2 + ph * 3, sy + 6, 6, C_WATER2);
       gfx.drawFastHLine(sx + 7 - ph * 3, sy + 11, 6, C_WATER2);
       if (h % 6 == 0)
-        gfx.drawPixel(sx + 4 + (h >> 3) % 8, sy + 8,
-                             RGB565(70, 96, 102));
+        gfx.drawPixel(sx + 4 + (h >> 3) % 8, sy + 8, RGB565(70, 96, 102));
+      const uint16_t edge = RGB565(16, 22, 24), foam = RGB565(78, 100, 104);
+      if (tileAt(tx, ty - 1) != '~' && tileAt(tx, ty - 1) != '=') {
+        gfx.fillRect(sx, sy, TILE, 3, edge);  // margem de terra molhada
+        for (int i = ph; i < TILE; i += 3) gfx.drawPixel(sx + i, sy + 3, foam);
+      }
+      if (tileAt(tx, ty + 1) != '~' && tileAt(tx, ty + 1) != '=')
+        for (int i = 1 - ph; i < TILE; i += 3) gfx.drawPixel(sx + i, sy + 15, foam);
+      if (tileAt(tx - 1, ty) != '~' && tileAt(tx - 1, ty) != '=')
+        for (int i = ph; i < TILE; i += 3) gfx.drawPixel(sx, sy + i, foam);
+      if (tileAt(tx + 1, ty) != '~' && tileAt(tx + 1, ty) != '=')
+        for (int i = 1 - ph; i < TILE; i += 3) gfx.drawPixel(sx + 15, sy + i, foam);
       break;
     }
-    case '#': case 'f':  // parede de pedra (a falsa parece igual: segredo!)
-      gfx.fillRect(sx, sy, TILE, TILE, C_WALL_D);
-      gfx.fillRect(sx, sy, TILE, 11, C_WALL);
-      gfx.drawFastHLine(sx, sy + 5, TILE, C_WALL_D);
-      gfx.drawFastVLine(sx + (alt ? 4 : 11), sy, 5, C_WALL_D);
-      gfx.drawFastVLine(sx + (alt ? 11 : 4), sy + 6, 5, C_WALL_D);
-      gfx.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
-      gfx.drawFastHLine(sx, sy + 14, TILE, RGB565(10, 11, 12));
-      if (h % 4 == 0)  // musgo escorrendo / rachadura
-        gfx.drawFastVLine(sx + 2 + (h >> 3) % 11, sy + 2, 6,
-                                 RGB565(24, 38, 29));
-      if (h % 8 == 0)
-        gfx.drawLine(sx + 3, sy + 9, sx + 7, sy + 5, RGB565(24, 25, 28));
-      break;
     case 'A':  // arvore morta: copa negra e galhos secos
-      gfx.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(8, 13, 10));
+      gfx.fillEllipse(sx + 9, sy + 14, 7, 2, RGB565(8, 13, 10));
       gfx.fillRect(sx + 7, sy + 9, 3, 7, C_TRUNK);
+      gfx.drawFastVLine(sx + 9, sy + 9, 7, RGB565(30, 23, 18));
       gfx.drawLine(sx + 8, sy + 13, sx + 3, sy + 15, C_TRUNK);
       gfx.drawLine(sx + 9, sy + 13, sx + 14, sy + 15, C_TRUNK);
+      gfx.fillCircle(sx + 8, sy + 7, 8, RGB565(8, 16, 12));
       gfx.fillCircle(sx + 8, sy + 7, 7, C_TREE);
       gfx.fillCircle(sx + 5, sy + 5, 4, C_TREE2);
-      gfx.fillCircle(sx + 11, sy + 9, 4, C_TREE2);
+      gfx.fillCircle(sx + 11, sy + 9, 4, RGB565(13, 26, 20));
+      gfx.drawPixel(sx + 4, sy + 3, RGB565(44, 66, 50));
       gfx.drawLine(sx + 8, sy + 8, sx + 2, sy + 1, RGB565(30, 24, 20));
       gfx.drawLine(sx + 8, sy + 7, sx + 14, sy + 2, RGB565(30, 24, 20));
       gfx.drawLine(sx + 8, sy + 6, sx + 9, sy, RGB565(30, 24, 20));
       if (h % 4 == 0) gfx.drawPixel(sx + 10, sy + 4, C_BLOOD);
       break;
-    case 't':  // tumulo de pedra gasta, com musgo e rachadura
-      gfx.fillEllipse(sx + 8, sy + 13, 6, 2, RGB565(10, 17, 14));
-      gfx.fillRoundRect(sx + 3, sy + 2, 10, 12, 4,
-                               RGB565(94, 98, 96));
-      gfx.fillRect(sx + 10, sy + 3, 3, 10, RGB565(66, 70, 68));
-      gfx.drawFastVLine(sx + 8, sy + 5, 6, C_WALL_D);
-      gfx.drawFastHLine(sx + 6, sy + 7, 5, C_WALL_D);
+    case 't': {  // tumulo de pedra gasta: 3 formatos
+      gfx.fillEllipse(sx + 8, sy + 14, 6, 2, RGB565(10, 17, 14));
+      const uint16_t st = RGB565(94, 98, 96), sd = RGB565(62, 66, 64);
+      int kind = h % 3;
+      if (kind == 0) {  // lapide arredondada
+        gfx.fillRoundRect(sx + 2, sy + 1, 12, 14, 5, C_OUTLINE);
+        gfx.fillRoundRect(sx + 3, sy + 2, 10, 12, 4, st);
+        gfx.fillRect(sx + 10, sy + 4, 3, 10, sd);
+        gfx.drawFastHLine(sx + 5, sy + 6, 5, C_WALL_D);
+        gfx.drawFastHLine(sx + 5, sy + 8, 4, C_WALL_D);
+      } else if (kind == 1) {  // cruz
+        gfx.fillRect(sx + 6, sy + 1, 5, 14, C_OUTLINE);
+        gfx.fillRect(sx + 2, sy + 4, 13, 5, C_OUTLINE);
+        gfx.fillRect(sx + 7, sy + 2, 3, 12, st);
+        gfx.fillRect(sx + 3, sy + 5, 11, 3, st);
+        gfx.drawFastVLine(sx + 9, sy + 2, 12, sd);
+      } else {  // obelisco
+        gfx.fillTriangle(sx + 4, sy + 14, sx + 12, sy + 14, sx + 8, sy, C_OUTLINE);
+        gfx.fillTriangle(sx + 5, sy + 13, sx + 11, sy + 13, sx + 8, sy + 2, st);
+        gfx.fillTriangle(sx + 8, sy + 13, sx + 11, sy + 13, sx + 8, sy + 2, sd);
+        gfx.fillRect(sx + 3, sy + 12, 11, 3, sd);
+      }
       gfx.drawLine(sx + 4, sy + 12, sx + 7, sy + 9, RGB565(52, 56, 54));
-      gfx.drawFastHLine(sx + 3, sy + 13, 5, RGB565(24, 38, 29));
+      gfx.drawFastHLine(sx + 3, sy + 14, 5, RGB565(24, 38, 29));
       break;
+    }
     case 'B':  // estante escura da biblioteca
+      gfx.fillRect(sx, sy, TILE, TILE, C_OUTLINE);
       gfx.fillRect(sx + 1, sy + 1, 14, 14, RGB565(48, 36, 28));
+      gfx.drawFastHLine(sx + 1, sy + 1, 14, RGB565(70, 54, 40));
       gfx.drawFastHLine(sx + 1, sy + 8, 14, RGB565(28, 21, 17));
       for (int i = 0; i < 4; i++) {
         static const uint16_t bookCol[4] = {
           RGB565(96, 34, 34), RGB565(38, 58, 72),
           RGB565(42, 78, 54), RGB565(128, 98, 52)};
-        gfx.fillRect(sx + 3 + i * 3, sy + 3, 2, 5, bookCol[(h + i) % 4]);
-        gfx.fillRect(sx + 3 + i * 3, sy + 9, 2, 5,
-                            bookCol[(h + i + 2) % 4]);
+        int tall = (h >> i) & 1;
+        gfx.fillRect(sx + 3 + i * 3, sy + 3 + tall, 2, 5 - tall, bookCol[(h + i) % 4]);
+        gfx.fillRect(sx + 3 + i * 3, sy + 9, 2, 5, bookCol[(h + i + 2) % 4]);
       }
       break;
     case 'C': {  // vela: halo ambar e o unico calor do cenario
       int fl = (millis() / 130 + tx * 3 + ty) % 2;
       gfx.fillEllipse(sx + 8, sy + 9, 7 + fl, 5, RGB565(52, 38, 18));
       gfx.fillEllipse(sx + 8, sy + 9, 4, 3, RGB565(84, 58, 24));
+      gfx.fillRect(sx + 5, sy + 13, 6, 2, C_BONE_D);   // cera escorrida
       gfx.fillRect(sx + 6, sy + 7, 4, 6, C_BONE);
       gfx.fillRect(sx + 9, sy + 8, 1, 5, C_BONE_D);
-      gfx.fillTriangle(sx + 6, sy + 7, sx + 10, sy + 7,
-                              sx + 8, sy + 1 - fl, C_FLAME2);
-      gfx.fillCircle(sx + 8, sy + 5, 1, C_BONE);
+      gfx.fillTriangle(sx + 6, sy + 7, sx + 10, sy + 7, sx + 8, sy + 1 - fl,
+                       C_FLAME2);
+      gfx.fillCircle(sx + 8, sy + 5, 1, RGB565(255, 236, 170));
       break;
     }
     case 'P':  // pilar de pedra rachado
-      gfx.fillEllipse(sx + 8, sy + 14, 6, 2, C_WALL_D);
+      gfx.fillEllipse(sx + 9, sy + 14, 6, 2, C_WALL_D);
+      gfx.fillRect(sx + 3, sy + 1, 10, 14, C_OUTLINE);
       gfx.fillRect(sx + 4, sy + 2, 8, 12, RGB565(72, 76, 74));
       gfx.fillRect(sx + 9, sy + 2, 3, 12, RGB565(48, 51, 50));
+      gfx.drawFastVLine(sx + 5, sy + 4, 8, RGB565(96, 100, 98));
       gfx.fillRect(sx + 3, sy + 1, 10, 3, C_BONE_D);
       gfx.fillRect(sx + 3, sy + 12, 10, 3, C_BONE_D);
+      gfx.drawFastHLine(sx + 3, sy + 1, 10, C_BONE);
       gfx.drawLine(sx + 6, sy + 5, sx + 8, sy + 9, RGB565(40, 43, 42));
       break;
     case '^':  // espinhos de osso
       gfx.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(12, 13, 14));
-      for (int i = 0; i < 3; i++)
-        gfx.fillTriangle(sx + 1 + i * 5, sy + 14, sx + 6 + i * 5,
-                                sy + 14, sx + 3 + i * 5, sy + 4, C_BONE_D);
+      for (int i = 0; i < 3; i++) {
+        gfx.fillTriangle(sx + 1 + i * 5, sy + 14, sx + 6 + i * 5, sy + 14,
+                         sx + 3 + i * 5, sy + 4, C_BONE_D);
+        gfx.drawLine(sx + 3 + i * 5, sy + 4, sx + 2 + i * 5, sy + 13, C_BONE);
+        gfx.drawPixel(sx + 3 + i * 5, sy + 5, C_BLOOD);
+      }
       break;
     case 'o':  // arco aberto de pedra
       gfx.fillRect(sx, sy, 3, TILE, C_WALL);
       gfx.fillRect(sx + 13, sy, 3, TILE, C_WALL);
-      gfx.fillRect(sx, sy, TILE, 3, C_WALL);
+      gfx.fillRect(sx, sy, TILE, 4, C_WALL);
+      gfx.fillTriangle(sx + 3, sy + 4, sx + 6, sy + 4, sx + 3, sy + 7, C_WALL);
+      gfx.fillTriangle(sx + 10, sy + 4, sx + 13, sy + 4, sx + 13, sy + 7, C_WALL);
       gfx.drawFastHLine(sx, sy, TILE, RGB565(84, 88, 90));
-      gfx.drawFastVLine(sx + 2, sy + 4, 8, RGB565(24, 38, 29));
+      gfx.drawFastVLine(sx + 2, sy + 4, TILE - 4, C_WALL_D);
+      gfx.drawFastVLine(sx + 13, sy + 4, TILE - 4, RGB565(70, 73, 76));
+      gfx.fillRect(sx + 7, sy, 2, 3, C_BONE_D);  // pedra-chave
+      gfx.drawFastVLine(sx + 1, sy + 6, 6, RGB565(24, 38, 29));
       break;
     case 'D': case 'E': {  // portas trancadas (abrem com a chave)
       bool open = !tileSolid(c);
       gfx.fillRect(sx, sy, TILE, TILE, C_WALL_D);
       if (open) {
         gfx.fillRect(sx + 3, sy, 10, TILE, C_FLOOR2);
+        gfx.fillRect(sx + 1, sy, 2, TILE, RGB565(52, 40, 30));  // folhas abertas
+        gfx.fillRect(sx + 13, sy, 2, TILE, RGB565(52, 40, 30));
       } else {
-        gfx.fillRect(sx + 2, sy + 1, 12, 15, RGB565(34, 35, 37));
-        gfx.drawFastVLine(sx + 5, sy + 1, 15, RGB565(20, 21, 23));
-        gfx.drawFastVLine(sx + 11, sy + 1, 15, RGB565(20, 21, 23));
-        gfx.drawRect(sx + 2, sy + 1, 12, 15,
-                            c == 'D' ? C_BONE_D : C_GOLD);
-        gfx.fillCircle(sx + 8, sy + 8, 2, C_BLOOD);
-        gfx.drawFastVLine(sx + 8, sy + 9, 3, C_BLOOD);
+        gfx.fillRect(sx + 2, sy + 1, 12, 15, RGB565(52, 40, 30));
+        for (int i = 0; i < 3; i++)
+          gfx.drawFastVLine(sx + 5 + i * 3, sy + 1, 15, RGB565(34, 26, 20));
+        gfx.fillRect(sx + 2, sy + 4, 12, 2, RGB565(64, 66, 68));  // ferragens
+        gfx.fillRect(sx + 2, sy + 11, 12, 2, RGB565(64, 66, 68));
+        gfx.drawRect(sx + 2, sy + 1, 12, 15, c == 'D' ? C_BONE_D : C_GOLD);
+        gfx.fillCircle(sx + 8, sy + 8, 2, c == 'D' ? C_BONE_D : C_GOLD);
+        gfx.drawFastVLine(sx + 8, sy + 9, 3, C_BLACK);
       }
       break;
     }
-    case '@':  // altar do trono
+    case '@': {  // altar do trono: o fogo que espera a Vela
+      int fl = (millis() / 150) % 2;
       gfx.fillRect(sx, sy, TILE, TILE, RGB565(29, 29, 31));
       gfx.drawRect(sx, sy, TILE, TILE, C_GOLD);
+      gfx.drawRect(sx + 1, sy + 1, TILE - 2, TILE - 2, darken(C_GOLD));
       gfx.fillEllipse(sx + 8, sy + 9, 6, 5, RGB565(42, 34, 20));
-      gfx.fillEllipse(sx + 8, sy + 8, 4, 5, C_FLAME);
+      gfx.fillEllipse(sx + 8, sy + 8 - fl, 4, 5, C_FLAME);
       gfx.fillEllipse(sx + 8, sy + 10, 2, 3, C_BONE);
       break;
+    }
+    case 'b':  // ossos espalhados (andaveis)
+      gfx.drawLine(sx + 3, sy + 4 + h % 4, sx + 9, sy + 8 + h % 4, C_BONE_D);
+      gfx.fillCircle(sx + 3, sy + 4 + h % 4, 1, C_BONE);
+      gfx.fillCircle(sx + 9, sy + 8 + h % 4, 1, C_BONE);
+      gfx.fillCircle(sx + 11, sy + 4, 2, C_BONE_D);  // cranio pequeno
+      gfx.drawPixel(sx + 10, sy + 4, C_BLACK);
+      gfx.drawPixel(sx + 12, sy + 4, C_BLACK);
+      if (h & 1) gfx.drawLine(sx + 4, sy + 13, sx + 12, sy + 12, C_BONE_D);
+      break;
+    case 'w': {  // teia no canto, com uma aranha de vez em quando
+      const uint16_t wc = RGB565(96, 100, 102);
+      bool right = (h & 1);
+      int cx = right ? sx + 15 : sx, s = right ? -1 : 1;
+      for (int i = 0; i < 4; i++)
+        gfx.drawLine(cx, sy, cx + s * (3 + i * 4), sy + 14 - i * 4, wc);
+      for (int r = 4; r <= 12; r += 4)
+        gfx.drawLine(cx + s * r, sy, cx, sy + r, wc);
+      if ((millis() / 900 + h) % 4 == 0)
+        gfx.fillCircle(cx + s * 6, sy + 6, 1, C_BLACK);
+      break;
+    }
+    case 'x':  // tumulo quebrado: tampa rachada e torta
+      gfx.fillEllipse(sx + 8, sy + 14, 7, 2, RGB565(10, 12, 12));
+      gfx.fillRect(sx + 1, sy + 3, 14, 11, C_OUTLINE);
+      gfx.fillRect(sx + 2, sy + 4, 12, 9, RGB565(80, 84, 82));
+      gfx.fillRect(sx + 3, sy + 6, 10, 5, RGB565(12, 12, 14));  // buraco
+      gfx.fillTriangle(sx + 1, sy + 2, sx + 9, sy + 1, sx + 3, sy + 8,
+                       RGB565(104, 108, 106));  // pedaco da tampa
+      gfx.drawLine(sx + 2, sy + 3, sx + 8, sy + 2, C_BONE_D);
+      gfx.drawPixel(sx + 10, sy + 8, C_BONE_D);
+      break;
+    case 'k': {  // caixao de madeira
+      const uint16_t wd = RGB565(66, 46, 32), wdd = RGB565(42, 30, 22);
+      gfx.fillEllipse(sx + 8, sy + 15, 6, 1, RGB565(10, 12, 12));
+      gfx.fillTriangle(sx + 4, sy + 1, sx + 12, sy + 1, sx + 8, sy - 1, C_OUTLINE);
+      gfx.fillRect(sx + 3, sy + 1, 10, 14, C_OUTLINE);
+      gfx.fillRect(sx + 4, sy + 2, 8, 12, wd);
+      gfx.fillRect(sx + 10, sy + 2, 2, 12, wdd);
+      gfx.drawFastHLine(sx + 4, sy + 5, 8, wdd);
+      gfx.drawFastVLine(sx + 8, sy + 6, 5, C_BONE_D);  // cruz na tampa
+      gfx.drawFastHLine(sx + 6, sy + 8, 5, C_BONE_D);
+      break;
+    }
+    case 'S': {  // estatua de anjo de pedra, sem rosto
+      const uint16_t st = RGB565(104, 108, 106), sd = RGB565(66, 70, 68);
+      gfx.fillEllipse(sx + 8, sy + 15, 7, 1, RGB565(10, 12, 12));
+      gfx.fillRect(sx + 3, sy + 11, 10, 4, sd);              // pedestal
+      gfx.drawFastHLine(sx + 3, sy + 11, 10, st);
+      gfx.fillTriangle(sx + 1, sy + 3, sx + 6, sy + 5, sx + 4, sy + 10, sd);  // asas
+      gfx.fillTriangle(sx + 15, sy + 3, sx + 10, sy + 5, sx + 12, sy + 10, sd);
+      gfx.fillTriangle(sx + 5, sy + 11, sx + 11, sy + 11, sx + 8, sy + 3, st);
+      gfx.fillTriangle(sx + 8, sy + 11, sx + 11, sy + 11, sx + 8, sy + 3, sd);
+      gfx.fillCircle(sx + 8, sy + 3, 2, st);
+      gfx.drawPixel(sx + 7, sy + 4, C_BLOOD);  // lagrima vermelha
+      gfx.drawPixel(sx + 7, sy + 6, C_BLOOD);
+      break;
+    }
+    case 'L': {  // alavanca de ferro (a haste muda com o portao)
+      gfx.fillEllipse(sx + 8, sy + 14, 6, 2, RGB565(10, 12, 12));
+      gfx.fillRect(sx + 3, sy + 10, 10, 5, C_OUTLINE);
+      gfx.fillRect(sx + 4, sy + 11, 8, 3, RGB565(70, 72, 74));
+      int tipX = gateOpen ? sx + 13 : sx + 3;
+      gfx.drawLine(sx + 8, sy + 11, tipX, sy + 3, C_OUTLINE);
+      gfx.drawLine(sx + 7, sy + 11, tipX - 1, sy + 3, RGB565(120, 122, 124));
+      gfx.fillCircle(tipX, sy + 3, 2, gateOpen ? C_GOLD : C_BLOOD);
+      break;
+    }
+    case 'G': {  // portao de grades: baixado ou recolhido no alto
+      gfx.fillRect(sx, sy, 2, TILE, C_WALL);
+      gfx.fillRect(sx + 14, sy, 2, TILE, C_WALL);
+      gfx.fillRect(sx, sy, TILE, 3, C_WALL_D);
+      int len = gateOpen ? 3 : TILE - 1;
+      for (int i = 0; i < 4; i++)
+        gfx.fillRect(sx + 3 + i * 3, sy + 1, 2, len, RGB565(80, 82, 86));
+      if (!gateOpen) {
+        gfx.drawFastHLine(sx + 2, sy + 6, 12, RGB565(56, 58, 62));
+        gfx.drawFastHLine(sx + 2, sy + 11, 12, RGB565(56, 58, 62));
+        for (int i = 0; i < 4; i++)
+          gfx.drawPixel(sx + 3 + i * 3, sy + 15, C_BONE_D);  // pontas
+      }
+      break;
+    }
   }
 }
 
@@ -1464,62 +1875,94 @@ static void drawWorld() {
   drawAtmosphere();
 }
 
-// ---------- Bonecos top-down (4 direcoes, arte por codigo) ----------
-// (x, y) = centro dos pes na tela.
+// ---------- Bonecos top-down (v0.5.0: modelagem nova) ----------
+// (x, y) = centro dos pes na tela. Todo boneco tem contorno escuro,
+// luz vindo de cima/esquerda (brilho) e sombra embaixo/direita.
 static void drawSkullHead(int x, int y, Dir dir, uint16_t bone,
                           uint16_t eyeCol, bool flameTop) {
+  uint16_t shade = darken(bone);
+  gfx.fillEllipse(x, y, 7, 7, C_OUTLINE);          // contorno
   gfx.fillEllipse(x, y, 6, 6, bone);
+  gfx.fillEllipse(x + 2, y + 2, 4, 4, shade);      // sombra crescente
+  gfx.fillEllipse(x + 1, y + 1, 4, 4, bone);
+  gfx.drawPixel(x - 3, y - 4, lighten(bone));      // brilho do cranio
+  gfx.drawPixel(x - 2, y - 4, lighten(bone));
   if (dir == DIR_DOWN) {
-    gfx.fillRect(x - 4, y + 4, 8, 3, bone);
+    gfx.fillRect(x - 4, y + 4, 9, 4, C_OUTLINE);   // mandibula
+    gfx.fillRect(x - 3, y + 4, 7, 3, bone);
     for (int i = 0; i < 3; i++)
-      gfx.drawFastVLine(x - 2 + i * 2, y + 5, 2, C_BONE_D);
-    gfx.fillCircle(x - 3, y + 1, 2, C_BLACK);
-    gfx.fillCircle(x + 3, y + 1, 2, C_BLACK);
-    gfx.fillCircle(x - 3, y + 1, 1, eyeCol);
-    gfx.fillCircle(x + 3, y + 1, 1, eyeCol);
-    gfx.drawPixel(x, y + 4, C_BLACK);
+      gfx.drawFastVLine(x - 2 + i * 2, y + 5, 2, shade);
+    gfx.fillEllipse(x - 3, y + 1, 2, 2, C_BLACK);  // orbitas
+    gfx.fillEllipse(x + 3, y + 1, 2, 2, C_BLACK);
+    gfx.drawPixel(x - 3, y + 1, eyeCol);           // brasas nos olhos
+    gfx.drawPixel(x + 3, y + 1, eyeCol);
+    gfx.drawPixel(x - 4, y, lighten(eyeCol));
+    gfx.drawPixel(x + 2, y, lighten(eyeCol));
+    gfx.fillTriangle(x - 1, y + 4, x + 1, y + 4, x, y + 2, C_BLACK);  // nariz
   } else if (dir == DIR_UP) {
-    gfx.drawArc(x, y, 4, 3, 200, 340, C_BONE_D);  // rachadura
-    gfx.drawPixel(x + 2, y - 3, C_BONE_D);
+    gfx.drawLine(x + 1, y - 5, x - 1, y - 1, shade);  // rachaduras da nuca
+    gfx.drawLine(x - 1, y - 1, x + 2, y + 2, shade);
+    gfx.fillRect(x - 3, y + 5, 7, 2, shade);
   } else {  // perfil
     int s = (dir == DIR_RIGHT) ? 1 : -1;
+    gfx.fillEllipse(x - s * 3, y, 2, 4, shade);     // nuca na sombra
+    gfx.fillRect(x + (s > 0 ? -1 : -5), y + 4, 7, 4, C_OUTLINE);
     gfx.fillRect(x + (s > 0 ? 0 : -4), y + 4, 5, 3, bone);
-    gfx.fillCircle(x + s * 3, y + 1, 2, C_BLACK);
-    gfx.fillCircle(x + s * 3, y + 1, 1, eyeCol);
+    gfx.drawFastVLine(x + s * 2, y + 5, 2, shade);
+    gfx.fillEllipse(x + s * 3, y + 1, 2, 2, C_BLACK);
+    gfx.drawPixel(x + s * 3, y + 1, eyeCol);
+    gfx.drawPixel(x + s * 6, y + 3, C_BLACK);       // nariz
   }
-  if (flameTop) {
-    int flick = (millis() / 120) % 2;
-    gfx.fillTriangle(x - 2, y - 6, x + 2, y - 6,
-                            x, y - 11 - flick, C_FLAME2);
-    gfx.fillCircle(x, y - 7, 1, C_BONE);
+  if (flameTop) {  // a chaminha: brilho, chama ambar e nucleo claro
+    int fl = (millis() / 100) % 3;
+    gfx.drawCircle(x, y - 10, 6 + (fl == 1), RGB565(60, 42, 18));
+    gfx.fillCircle(x, y - 7, 2, C_FLAME2);
+    gfx.fillTriangle(x - 3, y - 6, x + 3, y - 6,
+                     x + (fl == 2) - (fl == 0), y - 14 - (fl == 1), C_FLAME2);
+    gfx.fillTriangle(x - 1, y - 6, x + 1, y - 6, x, y - 10,
+                     RGB565(255, 236, 170));
+    if ((millis() / 180) % 4 == 0) gfx.drawPixel(x + 1, y - 17, C_FLAME2);
   }
 }
 
 static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
-  int bob = walking ? ((millis() / 130) % 2) : 0;
-  int sway = walking ? ((millis() / 130) % 2 ? 1 : -1) : 0;
+  // caminhada em 4 quadros; parada, respira devagar
+  int ph = walking ? (int)((millis() / 110) % 4) : 0;
+  int bob = walking ? (ph & 1) : (int)((millis() / 700) % 2);
+  int sway = walking ? (ph == 1 ? 1 : ph == 3 ? -1 : 0) : 0;
   uint16_t bone = hurt ? C_BLOOD : C_BONE;
-  gfx.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));  // sombra
-  // manto (corpo visto de cima)
-  gfx.fillTriangle(x - 7 + sway, y + 1, x + 7 - sway, y + 1,
-                          x, y - 9 - bob, C_CLOAK);
-  gfx.fillEllipse(x, y - 6 - bob, 6, 4, C_CLOAK);
-  gfx.drawLine(x - 7 + sway, y + 1, x, y - 9 - bob,
-                      RGB565(62, 70, 64));  // borda do manto
-  gfx.drawLine(x + 7 - sway, y + 1, x, y - 9 - bob,
-                      RGB565(62, 70, 64));
-  if (dir == DIR_UP)  // capuz cobre a nuca
-    gfx.fillEllipse(x, y - 11 - bob, 7, 5, RGB565(36, 43, 41));
-  drawSkullHead(x, y - 12 - bob, dir, bone, C_EYE, true);
-  if (walking) {  // pezinhos alternando
-    int step = (millis() / 130) % 2;
-    gfx.fillRect(x - 5, y + (step ? 0 : 2), 3, 2, C_BLACK);
-    gfx.fillRect(x + 3, y + (step ? 2 : 0), 3, 2, C_BLACK);
+  const uint16_t cloakHi = RGB565(48, 60, 56), cloakSh = RGB565(12, 15, 15);
+  gfx.fillEllipse(x, y + 1, 7, 2, RGB565(6, 7, 8));      // sombra no chao
+  // pezinhos de osso alternando
+  gfx.fillRect(x - 4, y - 1 - (walking && ph == 1), 3, 2, C_BONE_D);
+  gfx.fillRect(x + 2, y - 1 - (walking && ph == 3), 3, 2, C_BONE_D);
+  // manto com contorno, dobras e barra esfarrapada
+  gfx.fillTriangle(x - 8 + sway, y + 1, x + 8 - sway, y + 1, x, y - 10 - bob,
+                   C_OUTLINE);
+  gfx.fillTriangle(x - 7 + sway, y, x + 7 - sway, y, x, y - 9 - bob, C_CLOAK);
+  gfx.fillEllipse(x, y - 7 - bob, 6, 3, C_OUTLINE);
+  gfx.fillEllipse(x, y - 7 - bob, 5, 2, C_CLOAK);
+  gfx.drawLine(x - 2, y - 7 - bob, x - 5 + sway, y - 1, cloakHi);  // luz
+  gfx.drawLine(x + 2, y - 6 - bob, x + 3 - sway, y - 1, cloakSh);  // dobra
+  for (int i = 0; i < 4; i++)  // barra rasgada
+    gfx.fillTriangle(x - 6 + i * 4 + sway, y, x - 3 + i * 4 + sway, y,
+                     x - 5 + i * 4 + sway, y + 2, C_CLOAK);
+  // maozinhas de osso balancando
+  int arm = walking ? (ph == 1 ? 1 : ph == 3 ? -1 : 0) : 0;
+  if (dir != DIR_UP) {
+    gfx.fillCircle(x - 6 + sway, y - 4 - bob + arm, 1, bone);
+    gfx.fillCircle(x + 6 - sway, y - 4 - bob - arm, 1, bone);
   }
+  if (dir == DIR_UP) {  // capuz cobre a nuca
+    gfx.fillEllipse(x, y - 12 - bob, 8, 6, C_OUTLINE);
+    gfx.fillEllipse(x, y - 12 - bob, 7, 5, RGB565(36, 43, 41));
+    gfx.drawArc(x, y - 12 - bob, 6, 5, 200, 300, cloakHi);
+  }
+  drawSkullHead(x, y - 13 - bob, dir, bone, C_EYE, true);
   // setinha da direcao (ajuda no controle de 2 botoes)
   int ax = x, ay = y;
   if (dir == DIR_DOWN) ay += 6;
-  else if (dir == DIR_UP) ay -= 22;
+  else if (dir == DIR_UP) ay -= 25;
   else if (dir == DIR_LEFT) ax -= 11;
   else ax += 11;
   gfx.fillCircle(ax, ay, 1, C_FLAME2);
@@ -1527,36 +1970,82 @@ static void drawVela(int x, int y, Dir dir, bool walking, bool hurt) {
 
 // fx: 0 normal, 1 Guardiao carregando a investida (brilho vermelho),
 //     2 atordoado (estrelinhas), 3 fantasma invocado (tom de sangue)
+// look: -1/0/1, para onde os olhos olham (seguem a Vela)
 static void drawGhostTop(int x, int y, bool guardian, float seed,
-                         uint8_t fx = 0) {
+                         uint8_t fx = 0, int look = 0) {
   int wave = (int)(sinf(millis() / 260.0f + seed) * 2.0f);
   if (fx == 2) wave = 0;
   y += wave - 6;
   uint16_t body = guardian ? RGB565(49, 53, 58)
                 : fx == 3 ? RGB565(122, 92, 96) : C_GHOST;
+  uint16_t hi = lighten(body), sh = darken(body);
   int r = guardian ? 11 : 8;
   if (fx == 1) {  // aura da investida: o aviso para sair da frente
     int pulse = (millis() / 70) % 2;
     gfx.fillEllipse(x, y + 2, r + 5 + pulse, r + 6 + pulse, RGB565(70, 12, 14));
     gfx.drawEllipse(x, y + 2, r + 7 + pulse, r + 8 + pulse, C_EYE);
   }
-  gfx.fillEllipse(x, y + r + 4, r - 2, 2, RGB565(6, 7, 8));
-  gfx.fillEllipse(x, y, r, r + 1, body);
-  gfx.fillRect(x - r, y, r * 2, r - 2, body);
-  for (int i = 0; i < 4; i++)
-    gfx.fillTriangle(x - r + i * (r / 2), y + r - 2,
-                            x - r + (i + 1) * (r / 2), y + r - 2,
-                            x - r + i * (r / 2) + r / 4, y + r + 3, body);
-  gfx.fillCircle(x - r / 2, y - 1, 2, C_BLACK);
-  gfx.fillCircle(x + r / 2, y - 1, 2, C_BLACK);
-  if (guardian) {
-    gfx.fillCircle(x - r / 2, y - 1, 1, C_EYE);
-    gfx.fillCircle(x + r / 2, y - 1, 1, C_EYE);
-    gfx.fillTriangle(x - 8, y - r - 1, x - 3, y - r - 1, x - 5, y - r - 8, C_GOLD);
-    gfx.fillTriangle(x - 3, y - r - 1, x + 3, y - r - 1, x,     y - r - 10, C_GOLD);
-    gfx.fillTriangle(x + 3, y - r - 1, x + 8, y - r - 1, x + 5, y - r - 8, C_GOLD);
+  gfx.fillEllipse(x, y + r + 6 - wave, r - 2, 2, RGB565(6, 7, 8));  // sombra
+  if (guardian) {  // correntes arrastando
+    for (int k = 0; k < 4; k++) {
+      uint16_t cc = (k & 1) ? C_BONE_D : C_MUTED;
+      gfx.drawPixel(x - r - 1 - k, y + 3 + k * 2, cc);
+      gfx.drawPixel(x + r + 1 + k, y + 3 + k * 2, cc);
+    }
   }
-  gfx.fillEllipse(x, y + 4, 2, 3, C_BLACK);
+  // contorno, corpo, sombra lateral e brilho
+  gfx.fillEllipse(x, y, r + 1, r + 2, C_OUTLINE);
+  gfx.fillRect(x - r - 1, y, r * 2 + 3, r - 1, C_OUTLINE);
+  gfx.fillEllipse(x, y, r, r + 1, body);
+  gfx.fillRect(x - r, y, r * 2 + 1, r - 2, body);
+  gfx.fillRect(x + r / 2 + 1, y, r / 2, r - 2, sh);
+  gfx.fillEllipse(x + r / 2, y - 1, r / 3, r - 2, sh);
+  gfx.fillEllipse(x - r / 3, y - r / 2, r / 3 + 1, r / 4 + 1, hi);
+  // barra ondulando (4 pontas que se mexem)
+  float ph = millis() / 140.0f + seed;
+  for (int i = 0; i < 4; i++) {
+    int bx0 = x - r + i * (r / 2), bx1 = bx0 + r / 2 + 1;
+    int tip = bx0 + r / 4 + (int)(sinf(ph + i * 1.3f) * 1.6f);
+    gfx.fillTriangle(bx0 - 1, y + r - 3, bx1, y + r - 3, tip, y + r + 4,
+                     C_OUTLINE);
+    gfx.fillTriangle(bx0, y + r - 3, bx1 - 1, y + r - 3, tip, y + r + 3,
+                     i == 3 ? sh : body);
+  }
+  // olhos ocos que seguem a Vela
+  int ex = r / 2;
+  gfx.fillEllipse(x - ex + look, y - 1, 2, 3, C_BLACK);
+  gfx.fillEllipse(x + ex + look, y - 1, 2, 3, C_BLACK);
+  if (guardian || fx == 3) {
+    gfx.drawCircle(x - ex + look, y - 1, 3, RGB565(70, 14, 14));
+    gfx.drawCircle(x + ex + look, y - 1, 3, RGB565(70, 14, 14));
+    gfx.fillCircle(x - ex + look, y - 1, 1, C_EYE);
+    gfx.fillCircle(x + ex + look, y - 1, 1, C_EYE);
+  } else {
+    gfx.drawPixel(x - ex + look, y - 2, RGB565(200, 230, 235));
+    gfx.drawPixel(x + ex + look, y - 2, RGB565(200, 230, 235));
+  }
+  // boca em "o" que respira
+  gfx.fillEllipse(x + look, y + 4, 2, 2 + (int)((millis() / 300 + (int)seed) % 2),
+                  C_BLACK);
+  if (guardian) {
+    // coroa com joias de sangue
+    uint16_t gd = darken(C_GOLD);
+    gfx.fillRect(x - 7, y - r - 2, 15, 3, C_GOLD);
+    gfx.drawFastHLine(x - 7, y - r, 15, gd);
+    gfx.fillTriangle(x - 7, y - r - 1, x - 3, y - r - 1, x - 5, y - r - 8, C_GOLD);
+    gfx.fillTriangle(x - 2, y - r - 1, x + 2, y - r - 1, x, y - r - 10, C_GOLD);
+    gfx.fillTriangle(x + 3, y - r - 1, x + 7, y - r - 1, x + 5, y - r - 8, C_GOLD);
+    gfx.drawLine(x + 1, y - r - 9, x + 2, y - r - 2, gd);
+    gfx.fillCircle(x, y - r - 3, 1, C_EYE);
+    gfx.drawPixel(x - 5, y - r - 2, C_EYE);
+    gfx.drawPixel(x + 5, y - r - 2, C_EYE);
+    // o sino rachado no peito: ele foi o Sineiro
+    gfx.fillTriangle(x - 3, y + 8, x + 3, y + 8, x, y + 3, C_GOLD);
+    gfx.drawFastHLine(x - 3, y + 8, 7, gd);
+    gfx.drawLine(x, y + 4, x + 1, y + 7, C_BLACK);
+  }
+  if (fx == 3 && (millis() / 200 + (int)seed) % 3 == 0)  // gotas de sangue
+    gfx.drawPixel(x - 3, y + r + 5, C_BLOOD);
   if (fx == 2) {  // atordoado: estrelinhas girando
     for (int i = 0; i < 3; i++) {
       float a = millis() / 160.0f + i * 2.094f;
@@ -1566,39 +2055,145 @@ static void drawGhostTop(int x, int y, bool guardian, float seed,
   }
 }
 
+// corpo de manto dos NPCs (contorno, luz e dobra)
+static void drawRobe(int x, int y, uint16_t robe, int w, int h) {
+  gfx.fillEllipse(x, y + 1, w, 2, RGB565(6, 7, 8));
+  gfx.fillTriangle(x - w - 1, y + 1, x + w + 1, y + 1, x, y - h - 1, C_OUTLINE);
+  gfx.fillTriangle(x - w, y, x + w, y, x, y - h, robe);
+  gfx.fillEllipse(x, y - h + 3, w - 1, 3, C_OUTLINE);
+  gfx.fillEllipse(x, y - h + 3, w - 2, 2, robe);
+  gfx.drawLine(x - 2, y - h + 3, x - w + 2, y - 1, lighten(robe));
+  gfx.drawLine(x + 2, y - h + 4, x + w - 3, y - 1, darken(robe));
+}
+
 static void drawNpcTop(int x, int y, uint8_t idx) {
-  uint16_t robe = idx == 0 ? RGB565(62, 44, 32)
-                : idx == 1 ? RGB565(34, 48, 56) : RGB565(50, 36, 30);
-  gfx.fillEllipse(x, y + 1, 6, 2, RGB565(6, 7, 8));
-  gfx.fillTriangle(x - 7, y + 1, x + 7, y + 1, x, y - 8, robe);
-  gfx.fillEllipse(x, y - 5, 6, 4, robe);
-  drawSkullHead(x, y - 11, DIR_DOWN, C_BONE_D, C_FLAME, false);
-  if (idx == 0) gfx.drawArc(x, y - 12, 7, 5, 180, 360, RGB565(110, 72, 48));
-  else if (idx == 1) {
-    gfx.fillRect(x + 5, y - 4, 7, 5, RGB565(92, 32, 32));
-    gfx.drawFastHLine(x + 6, y - 2, 5, C_BONE);
-  } else {
-    gfx.drawLine(x + 6, y + 1, x + 11, y - 8, C_BONE_D);
-    gfx.fillRect(x + 8, y - 11, 6, 4, RGB565(92, 96, 94));
+  switch (idx) {
+    case 0: {  // Vela Ancia: corcunda, xale, vela na cabeca e bengala
+      drawRobe(x, y, RGB565(62, 44, 32), 7, 8);
+      gfx.fillEllipse(x, y - 7, 7, 3, RGB565(110, 72, 48));   // xale
+      gfx.drawFastHLine(x - 5, y - 6, 10, RGB565(76, 50, 34));
+      drawSkullHead(x + 1, y - 12, DIR_DOWN, C_BONE_D, C_FLAME, false);
+      gfx.fillRect(x, y - 23, 3, 5, C_BONE);                  // toco de vela
+      int fl = (millis() / 120) % 2;
+      gfx.fillTriangle(x, y - 23, x + 2, y - 23, x + 1, y - 28 - fl, C_FLAME2);
+      gfx.drawLine(x + 8, y + 1, x + 7, y - 9, C_TRUNK);       // bengala
+      gfx.drawPixel(x + 6, y - 10, C_TRUNK);
+      gfx.drawPixel(x + 5, y - 9, C_TRUNK);
+      gfx.fillCircle(x + 7, y - 5, 1, C_BONE_D);               // mao
+      break;
+    }
+    case 1: {  // Bibliotecario: alto, oculos redondos e livro aberto
+      drawRobe(x, y, RGB565(34, 48, 56), 7, 10);
+      drawSkullHead(x, y - 14, DIR_DOWN, C_BONE_D, C_FLAME, false);
+      gfx.drawCircle(x - 3, y - 13, 2, C_GOLD);                // oculos
+      gfx.drawCircle(x + 3, y - 13, 2, C_GOLD);
+      gfx.drawPixel(x, y - 13, C_GOLD);
+      gfx.fillRect(x - 5, y - 7, 11, 6, C_OUTLINE);            // livro
+      gfx.fillRect(x - 4, y - 6, 4, 4, RGB565(214, 202, 170));
+      gfx.fillRect(x + 1, y - 6, 4, 4, RGB565(214, 202, 170));
+      gfx.drawFastVLine(x, y - 7, 6, RGB565(92, 32, 32));
+      gfx.drawFastHLine(x - 3, y - 5, 2, C_MUTED);
+      gfx.drawFastHLine(x + 2, y - 4, 2, C_MUTED);
+      break;
+    }
+    case 2: {  // Ferreiro de Ossos: largo, avental e martelo
+      drawRobe(x, y, RGB565(50, 36, 30), 8, 8);
+      gfx.fillRect(x - 3, y - 7, 7, 7, RGB565(90, 60, 36));     // avental
+      gfx.drawFastHLine(x - 3, y - 7, 7, RGB565(120, 84, 52));
+      drawSkullHead(x, y - 12, DIR_DOWN, C_BONE_D, C_FLAME, false);
+      gfx.drawLine(x + 7, y + 1, x + 10, y - 8, C_TRUNK);       // cabo
+      gfx.fillRect(x + 7, y - 12, 7, 4, C_OUTLINE);             // cabeca
+      gfx.fillRect(x + 8, y - 11, 5, 2, RGB565(120, 124, 122));
+      gfx.drawPixel(x + 9, y - 11, C_BONE);
+      if ((millis() / 250) % 2) gfx.drawPixel(x - 7, y - 3, C_FLAME2);  // fagulha
+      break;
+    }
+    case 3: {  // Coveiro: chapeu de aba larga e pa
+      drawRobe(x, y, RGB565(40, 46, 40), 7, 8);
+      gfx.drawLine(x - 8, y + 1, x - 8, y - 13, C_TRUNK);      // cabo da pa
+      gfx.fillRect(x - 10, y - 2, 5, 4, RGB565(96, 100, 98));   // lamina
+      gfx.drawFastHLine(x - 10, y - 2, 5, C_BONE_D);
+      drawSkullHead(x, y - 12, DIR_DOWN, C_BONE_D, C_FLAME, false);
+      gfx.fillEllipse(x, y - 17, 10, 3, C_OUTLINE);             // aba
+      gfx.fillEllipse(x, y - 17, 9, 2, RGB565(30, 26, 22));
+      gfx.fillRect(x - 4, y - 22, 9, 5, RGB565(30, 26, 22));    // copa
+      gfx.drawFastHLine(x - 4, y - 18, 9, C_BLOOD);             // fita
+      gfx.fillCircle(x - 6, y - 5, 1, C_BONE_D);                // mao
+      break;
+    }
+    default: {  // Eco: fantasminha translucido segurando um sininho
+      int wave = (int)(sinf(millis() / 300.0f) * 2.0f);
+      int gy = y - 9 + wave;
+      const uint16_t pale = RGB565(150, 170, 176);
+      gfx.fillEllipse(x, y + 2, 4, 1, RGB565(6, 7, 8));
+      gfx.fillEllipse(x, gy, 6, 7, pale);
+      gfx.fillRect(x - 6, gy, 13, 5, pale);
+      for (int i = 0; i < 3; i++)
+        gfx.fillTriangle(x - 6 + i * 4, gy + 5, x - 2 + i * 4, gy + 5,
+                         x - 4 + i * 4 + (int)(sinf(millis() / 150.0f + i) * 1.5f),
+                         gy + 9, pale);
+      // translucidez: pontilhado escuro por cima do corpo
+      for (int py2 = gy - 6; py2 < gy + 6; py2 += 2)
+        for (int px2 = x - 5 + ((py2 / 2) & 1); px2 < x + 6; px2 += 2)
+          gfx.drawPixel(px2, py2, RGB565(92, 108, 114));
+      gfx.fillEllipse(x - 2, gy - 1, 1, 2, C_BLACK);
+      gfx.fillEllipse(x + 2, gy - 1, 1, 2, C_BLACK);
+      gfx.fillCircle(x, gy + 3, 1, C_BLACK);
+      gfx.fillTriangle(x + 6, gy + 4, x + 10, gy + 4, x + 8, gy, C_GOLD);  // sininho
+      gfx.drawPixel(x + 8, gy + 5, darken(C_GOLD));
+      break;
+    }
   }
 }
 
 static void drawFlameSoul(int x, int y, float seed) {
   int bob = (int)(sinf(millis() / 280.0f + seed) * 2.0f);
+  int fl = (int)((millis() / 120 + (int)seed) % 3) - 1;
   gfx.fillEllipse(x, y + 6, 4, 1, RGB565(6, 7, 8));
-  gfx.fillEllipse(x, y - 4 + bob, 4, 6, C_FLAME);
-  gfx.fillEllipse(x, y - 2 + bob, 2, 3, C_BONE);
-  if ((millis() / 300 + (int)seed) % 3 == 0)
-    gfx.drawPixel(x + 5, y - 9 + bob, C_FLAME);
+  gfx.drawCircle(x, y - 4 + bob, 7, RGB565(26, 46, 52));          // brilho
+  gfx.fillEllipse(x, y - 3 + bob, 5, 6, C_OUTLINE);
+  gfx.fillEllipse(x, y - 3 + bob, 4, 5, C_FLAME);
+  gfx.fillTriangle(x - 3, y - 5 + bob, x + 3, y - 5 + bob, x + fl, y - 13 + bob,
+                   C_FLAME);
+  gfx.fillEllipse(x, y - 2 + bob, 2, 3, RGB565(170, 220, 226));
+  gfx.fillEllipse(x, y - 1 + bob, 1, 1, C_BONE);
+  float a = millis() / 300.0f + seed;  // duas faiscas orbitando
+  gfx.drawPixel(x + (int)(cosf(a) * 7), y - 4 + bob + (int)(sinf(a) * 3), C_FLAME);
+  gfx.drawPixel(x - (int)(cosf(a) * 7), y - 4 + bob - (int)(sinf(a) * 3),
+                RGB565(170, 220, 226));
 }
 
-static void drawKeyItem(int x, int y) {
+// chave: k = 0 pedra (osso), 1 silencio (ouro)
+static void drawKeyItem(int x, int y, int k = 1) {
   int bob = (int)(sinf(millis() / 300.0f) * 2.0f);
+  uint16_t c = k == 0 ? C_BONE_D : C_GOLD, cd = darken(c);
   gfx.fillEllipse(x, y + 5, 5, 1, RGB565(6, 7, 8));
-  gfx.drawCircle(x - 4, y - 4 + bob, 4, C_GOLD);
-  gfx.drawFastHLine(x, y - 4 + bob, 9, C_GOLD);
-  gfx.drawFastVLine(x + 6, y - 4 + bob, 4, C_GOLD);
-  gfx.drawFastVLine(x + 9, y - 4 + bob, 5, C_GOLD);
+  y += bob - 4;
+  gfx.drawCircle(x - 4, y, 4, C_OUTLINE);
+  gfx.drawCircle(x - 4, y, 3, c);
+  gfx.drawCircle(x - 4, y, 2, cd);
+  gfx.fillRect(x, y - 1, 10, 3, C_OUTLINE);
+  gfx.drawFastHLine(x, y, 9, c);
+  gfx.fillRect(x + 5, y + 1, 2, 3, c);
+  gfx.fillRect(x + 8, y + 1, 2, 4, c);
+  if ((millis() / 350) % 4 == 0) gfx.drawPixel(x - 6, y - 2, C_BONE);  // brilho
+}
+
+// memoria do Sineiro: pergaminho enrolado com fita vermelha
+static void drawPageItem(int x, int y, float seed) {
+  int bob = (int)(sinf(millis() / 320.0f + seed) * 2.0f);
+  int pulse = (int)((millis() / 260) % 3);
+  gfx.fillEllipse(x, y + 5, 5, 1, RGB565(6, 7, 8));
+  gfx.drawEllipse(x, y - 3 + bob, 9 + pulse, 6 + pulse, RGB565(54, 48, 34));
+  gfx.fillRect(x - 6, y - 7 + bob, 13, 8, C_OUTLINE);
+  gfx.fillRect(x - 5, y - 6 + bob, 11, 6, RGB565(196, 180, 140));
+  gfx.fillCircle(x - 6, y - 3 + bob, 2, RGB565(150, 136, 104));
+  gfx.fillCircle(x + 6, y - 3 + bob, 2, RGB565(150, 136, 104));
+  gfx.drawFastHLine(x - 3, y - 5 + bob, 6, RGB565(110, 90, 60));
+  gfx.drawFastHLine(x - 3, y - 3 + bob, 5, RGB565(110, 90, 60));
+  gfx.drawFastVLine(x + 1, y - 7 + bob, 9, C_BLOOD);
+  gfx.drawPixel(x + 2, y + 2 + bob, C_BLOOD);
+  if ((millis() / 400 + (int)seed) % 3 == 0) gfx.drawPixel(x - 4, y - 9 + bob, C_BONE);
 }
 
 static void drawSignPost(int x, int y) {
@@ -1670,7 +2265,7 @@ static void followCam() {
 static unsigned long newGameArmUntil = 0;  // confirmacao de apagar o save
 static bool hasProgress() {
   return flamesMask || keysMask || visitedMask > 1 || unlockedZone > 0 ||
-         chestsMask;
+         chestsMask || pagesMask;
 }
 // almas subindo sobre o cemiterio (tela de titulo animada)
 static void drawRisingSouls() {
@@ -1784,15 +2379,17 @@ static void drawHelp() {
 // sincronizado com a intro SONG_LOADING. Transicoes: versao curta.
 static const char* LOADING_TIPS[] = {
   "Dica: segurar A+B abre o mapa do mundo",
-  "Dica: ha uma parede falsa no Tumulo Secreto",
-  "Dica: o Guardiao teme chamas acesas (8+ almas)",
-  "Dica: no celular, o direcional anda em diagonais",
-  "Dica: placas contam a historia da cripta",
+  "Dica: o Tumulo Secreto tem parede falsa",
+  "Dica: com 8 almas o Guardiao sente dor",
+  "Dica: no celular da para ir na diagonal",
+  "Dica: placas contam a historia",
   "Dica: segure e solte BtnA: explosao!",
-  "Dica: velas acesas marcam onde voce renasce",
+  "Dica: voce renasce na ultima vela acesa",
   "Dica: ha 3 baus escondidos pela cripta",
   "Dica: no mapa, BtnB abre o Diario",
-  "Dica: 14 almas revelam o final verdadeiro",
+  "Dica: 14 almas = final verdadeiro",
+  "Dica: ache as 6 memorias do Sineiro",
+  "Dica: uma alavanca abre um atalho",
 };
 static const int N_TIPS = sizeof(LOADING_TIPS) / sizeof(LOADING_TIPS[0]);
 static uint16_t lerpCol(uint16_t a, uint16_t b, float t) {
@@ -1819,7 +2416,7 @@ static void loadingStageExec(uint8_t stage) {
     resetGhosts();
     camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
   } else if (stage == 2) {              // almas / posicao salva
-    curZone = zoneAt(px);
+    curZone = zoneAt(px, py);
     curRegion = regionAt(px, py);
     chapterSel = unlockedZone;
   } else if (stage == 4) {              // Wi-Fi / controle pelo celular
@@ -2001,103 +2598,244 @@ static void drawDialogBox(const char* title, const char* line, uint16_t accent) 
   gfx.drawString("BtnA >", 216, 124);
 }
 
+// prologo: torre do sino contra o ceu, o sino rachando e as almas
+// se apagando; na ultima fala, so a chaminha da Vela continua acesa
+static void drawPrologueArt(uint8_t line) {
+  gfx.fillScreen(RGB565(4, 5, 7));
+  for (int i = 0; i < 26; i++) {  // estrelas piscando
+    int sx = (i * 89 + 17) % SCR_W, sy = (i * 37 + 5) % 70;
+    if ((millis() / 400 + i) % 5) gfx.drawPixel(sx, sy, RGB565(90, 96, 104));
+  }
+  gfx.fillCircle(204, 22, 11, RGB565(201, 194, 170));  // lua minguante
+  gfx.fillCircle(198, 18, 10, RGB565(4, 5, 7));
+  // colinas e lapides em silhueta
+  gfx.fillEllipse(60, 104, 110, 26, RGB565(12, 15, 13));
+  gfx.fillEllipse(200, 108, 100, 22, RGB565(10, 12, 11));
+  for (int i = 0; i < 6; i++) {
+    int tx = 14 + i * 38, ty = 86 + (i % 2) * 4;
+    gfx.fillRoundRect(tx, ty, 9, 12, 4, RGB565(18, 21, 20));
+  }
+  // torre do sino
+  const uint16_t stone = RGB565(24, 26, 29), dark = RGB565(14, 15, 17);
+  gfx.fillRect(100, 26, 40, 66, stone);
+  gfx.fillTriangle(96, 28, 144, 28, 120, 6, dark);
+  gfx.fillRect(108, 34, 24, 24, dark);       // vao do sino
+  gfx.drawFastVLine(120, 6, 4, C_BONE_D);    // cruz no topo
+  gfx.drawFastHLine(118, 7, 5, C_BONE_D);
+  for (int y = 62; y < 92; y += 6) gfx.drawFastHLine(100, y, 40, dark);
+  // o sino balancando (para depois de rachar)
+  float sw = line < 3 ? sinf(millis() / 260.0f) * 0.45f
+                      : sinf(millis() / 90.0f) * 0.08f;
+  int bx = 120 + (int)(sinf(sw) * 6), by = 38;
+  uint16_t bronze = RGB565(170, 120, 52), bronzeD = RGB565(110, 74, 30);
+  gfx.drawLine(120, 34, bx, by, C_BONE_D);
+  gfx.fillTriangle(bx - 9, by + 16, bx + 9, by + 16, bx, by, bronze);
+  gfx.fillEllipse(bx, by + 6, 6, 7, bronze);
+  gfx.fillRect(bx - 9, by + 15, 19, 3, bronzeD);
+  gfx.fillCircle(bx + (int)(sw * 8), by + 19, 2, bronzeD);  // badalo
+  gfx.drawFastVLine(bx - 3, by + 4, 9, RGB565(220, 170, 90));  // brilho
+  if (line >= 3) {  // a rachadura
+    gfx.drawLine(bx + 1, by + 2, bx - 2, by + 8, C_BLACK);
+    gfx.drawLine(bx - 2, by + 8, bx + 3, by + 12, C_BLACK);
+    gfx.drawLine(bx + 3, by + 12, bx, by + 17, C_BLACK);
+    if (line == 3 || line == 4) {  // o lamento: ondas saindo do sino
+      int r = (millis() / 40) % 30;
+      gfx.drawCircle(bx, by + 10, 12 + r, RGB565(70, 20, 22));
+      gfx.drawCircle(bx, by + 10, 4 + r / 2, RGB565(110, 28, 30));
+    }
+  }
+  // almas: dancando (0-2), agitadas (3-4), apagando (5), so a Vela (6)
+  for (int i = 0; i < 9; i++) {
+    float a = millis() / 700.0f + i * 0.7f;
+    int sx = 18 + i * 25 + (int)(sinf(a) * 4);
+    int sy = 78 - (int)(fabsf(sinf(a * 0.7f)) * 10) - (i % 3) * 4;
+    if (line >= 3 && line <= 4) sx += (int)(sinf(millis() / 50.0f + i) * 2);
+    if (line >= 5) {
+      if (line == 6) continue;
+      gfx.fillCircle(sx, sy, 1, RGB565(40, 46, 50));  // fumaca
+      continue;
+    }
+    gfx.fillEllipse(sx, sy, 2, 3, C_FLAME);
+    gfx.drawPixel(sx, sy + 1, C_BONE);
+  }
+  if (line == 6) {  // a ultima chama
+    int fl = (millis() / 110) % 2;
+    gfx.drawCircle(60, 82, 9 + fl, RGB565(80, 56, 22));
+    gfx.fillTriangle(57, 84, 63, 84, 60, 73 - fl, C_FLAME2);
+    gfx.fillTriangle(59, 84, 61, 84, 60, 78, RGB565(255, 236, 170));
+  }
+}
+
+static void drawCurrentDialog() {
+  if (!dlgLines || dlgCount == 0) return;
+  uint8_t l = dialogLine < dlgCount ? dialogLine : dlgCount - 1;
+  drawDialogBox(dlgTitle, dlgLines[l], dlgAccent);
+}
+
 static void drawCutscene() {
-  uint8_t z = cutIsOutro ? 2 : curZone;
-  camX = ZONE_SPAWN[z][0] * TILE - 60;
-  camY = ZONE_SPAWN[z][1] * TILE - 70;
-  clampCam();
-  drawWorld();
-  drawVela(48, 88, DIR_RIGHT, false, false);
-  if (z == 2 && !cutIsOutro) drawGhostTop(194, 76, true, 0.0f);
-  else drawGhostTop(194, 70, false, 2.0f);
-  drawFlameSoul(120, 88, 1.0f);
-  if (cutIsOutro) {  // almas voltando a dancar pela cripta
-    int n = finishedTrue ? 9 : 5;
-    for (int i = 0; i < n; i++) {
-      float a = millis() / 900.0f + i * 6.283f / n;
-      drawFlameSoul(120 + (int)(cosf(a) * 70), 58 + (int)(sinf(a) * 22),
-                    (float)i);
+  if (!cutScript) cutScript = &INTRO[curZone];
+  if (cutLine >= cutScript->n) cutLine = cutScript->n - 1;  // blindagem
+  bool prologue = cutScript == &SC_PROLOGUE;
+  if (prologue) {
+    drawPrologueArt(cutLine);
+  } else {
+    uint8_t z = cutIsOutro ? 2 : curZone;
+    camX = ZONE_SPAWN[z][0] * TILE - 60;
+    camY = ZONE_SPAWN[z][1] * TILE - 70;
+    clampCam();
+    drawWorld();
+    drawVela(48, 88, DIR_RIGHT, false, false);
+    if (z == 2 && !cutIsOutro) drawGhostTop(194, 76, true, 0.0f);
+    else drawGhostTop(194, 70, false, 2.0f);
+    drawFlameSoul(120, 88, 1.0f);
+    if (cutIsOutro) {  // almas voltando a dancar pela cripta
+      int n = finishedTrue ? 9 : 5;
+      for (int i = 0; i < n; i++) {
+        float a = millis() / 900.0f + i * 6.283f / n;
+        drawFlameSoul(120 + (int)(cosf(a) * 70), 58 + (int)(sinf(a) * 22),
+                      (float)i);
+      }
     }
   }
   gfx.setTextDatum(middle_center);
   gfx.setTextSize(1);
   gfx.setTextColor(C_GOLD);
-  if (cutLine > 4) cutLine = 4;  // blindagem: nunca le fora das falas
-  bool trueEnd = cutIsOutro && finishedTrue;
-  gfx.drawString(cutIsOutro ? (trueEnd ? "Final verdadeiro" : "Final")
-                            : ZONE_TITLE[z], 120, 14);
-  const char* line = cutIsOutro ? (trueEnd ? OUTRO_TRUE[cutLine] : OUTRO[cutLine])
-                                : INTRO[z][cutLine];
-  drawDialogBox(nullptr, line, C_FLAME);
+  gfx.drawString(cutScript->title, 120, prologue ? 120 : 14);
+  if (prologue) {  // texto do prologo, sem caixa: narracao
+    gfx.fillRect(0, 96, SCR_W, 18, RGB565(4, 5, 7));
+    gfx.setTextColor(C_BONE);
+    gfx.drawString(cutScript->lines[cutLine], 120, 105);
+    gfx.setTextColor(C_MUTED);
+    gfx.setTextDatum(middle_right);
+    gfx.drawString("BtnA >", 236, 130);
+    return;
+  }
+  drawDialogBox(nullptr, cutScript->lines[cutLine], C_FLAME);
+  // progresso da cena (pontinhos)
+  for (int i = 0; i < cutScript->n; i++)
+    gfx.fillCircle(120 - cutScript->n * 3 + i * 6 + 3, 90, 1,
+                   i <= cutLine ? C_FLAME2 : C_BONE_D);
 }
 
 static uint16_t minimapCol(char c) {
   switch (c) {
     case '#': case 'f': return C_WALL;
+    case 'T': return RGB565(150, 104, 44);
     case ',': return C_GRASS;
     case '+': return C_PATH;
     case '~': return C_WATER;
     case '=': return RGB565(72, 54, 38);
     case 'A': return C_TREE;
-    case 'D': case 'E': return tileSolid(c) ? C_BLOOD : C_GOLD;
+    case 't': case 'x': case 'S': case 'P': return RGB565(70, 74, 72);
+    case 'k': return RGB565(66, 46, 32);
+    case 'b': return RGB565(60, 58, 52);
+    case 'B': return RGB565(48, 36, 28);
+    case 'C': return RGB565(120, 90, 40);
+    case 'D': case 'E': case 'G': return tileSolid(c) ? C_BLOOD : C_GOLD;
+    case 'L': return gateOpen ? C_GOLD : C_BLOOD;
     case '@': return C_GOLD;
     default: return C_FLOOR;
   }
+}
+// Mapa (v0.5.0): 3 px por tile; o mundo tem 48 linhas, entao o mapa
+// rola sozinho para manter a Vela no centro. Legenda na coluna direita.
+static const int MAP_S = 3, MAP_OX = 3, MAP_OY = 14, MAP_ROWS = 36;
+static int mapTopRow() {
+  int top = (int)(py / TILE) - MAP_ROWS / 2;
+  if (top < 0) top = 0;
+  if (top > MAP_H - MAP_ROWS) top = MAP_H - MAP_ROWS;
+  return top;
+}
+static bool tileSeen(int tx, int ty) {
+  int8_t r = regionAt(tx * TILE + 8, ty * TILE + 8);
+  return r < 0 || (visitedMask & (1u << r));
 }
 static void drawMap() {
   gfx.fillScreen(RGB565(7, 8, 9));
   gfx.setTextDatum(middle_center);
   gfx.setTextSize(1);
   gfx.setTextColor(C_BONE);
-  gfx.drawString("Mapa do Mundo - Cripta", 120, 8);
-  const int s = 3;  // 64x40 tiles -> 192x120 px
-  const int ox = (SCR_W - MAP_W * s) / 2, oy = 14;
+  gfx.drawString("Mapa do Mundo - Cripta", 98, 7);
+  const int s = MAP_S, ox = MAP_OX, oy = MAP_OY;
+  const int top = mapTopRow();
+  // y na tela de uma linha do mundo (pode cair fora: quem chama confere)
+  auto my = [&](int ty) { return oy + (ty - top) * s; };
+  auto inView = [&](int ty) { return ty >= top && ty < top + MAP_ROWS; };
+  // moldura
+  gfx.drawRect(ox - 2, oy - 2, MAP_W * s + 4, MAP_ROWS * s + 4, RGB565(60, 50, 34));
   // nevoa de guerra: regioes nunca visitadas ficam no escuro
-  // (regionAt por tile = 2560 consultas; barato e sem RAM extra)
-  for (int ty = 0; ty < MAP_H; ty++)
+  for (int ty = top; ty < top + MAP_ROWS; ty++)
     for (int tx = 0; tx < MAP_W; tx++) {
       char c = tileAt(tx, ty);
       uint16_t col = minimapCol(c);
-      if (c != '#') {
-        int8_t r = regionAt(tx * TILE + 8, ty * TILE + 8);
-        if (r >= 0 && !(visitedMask & (1u << r)))
-          col = ((tx + ty) & 1) ? RGB565(16, 17, 19) : RGB565(13, 14, 16);
-      }
-      gfx.fillRect(ox + tx * s, oy + ty * s, s, s, col);
+      if (c != '#' && !tileSeen(tx, ty))
+        col = ((tx + ty) & 1) ? RGB565(16, 17, 19) : RGB565(13, 14, 16);
+      gfx.fillRect(ox + tx * s, my(ty), s, s, col);
     }
-  // chamas restantes, baus e chaves (so onde ja explorou a regiao)
+  // regiao atual com contorno pulsando
+  if (curRegion >= 0) {
+    const Region& R = REGIONS[curRegion];
+    int y0 = R.y0 < top ? top : R.y0;
+    int y1 = R.y1 >= top + MAP_ROWS ? top + MAP_ROWS - 1 : R.y1;
+    if (y1 >= y0)
+      gfx.drawRect(ox + R.x0 * s - 1, my(y0) - 1, (R.x1 - R.x0 + 1) * s + 2,
+                   (y1 - y0 + 1) * s + 2,
+                   (millis() / 400) % 2 ? C_FLAME2 : RGB565(120, 84, 34));
+  }
+  // chamas restantes, baus, memorias e chaves (so onde ja explorou)
   for (int i = 0; i < TOTAL_FLAMES; i++) {
     if (flamesMask & (1u << i)) continue;
-    int8_t r = regionAt(FLAMES[i].tx * TILE + 8, FLAMES[i].ty * TILE + 8);
-    if (r < 0 || !(visitedMask & (1u << r))) continue;
-    gfx.fillCircle(ox + FLAMES[i].tx * s + 1, oy + FLAMES[i].ty * s + 1,
-                          1, C_FLAME);
+    if (!inView(FLAMES[i].ty) || !tileSeen(FLAMES[i].tx, FLAMES[i].ty)) continue;
+    gfx.fillCircle(ox + FLAMES[i].tx * s + 1, my(FLAMES[i].ty) + 1, 1, C_FLAME);
   }
   for (int i = 0; i < N_CHESTS; i++) {
     if (chestsMask & (1u << i)) continue;
-    int8_t r = regionAt(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 8);
-    if (r < 0 || !(visitedMask & (1u << r))) continue;
-    gfx.fillRect(ox + CHESTS[i].tx * s, oy + CHESTS[i].ty * s, 3, 3,
-                 RGB565(150, 100, 50));
+    if (!inView(CHESTS[i].ty) || !tileSeen(CHESTS[i].tx, CHESTS[i].ty)) continue;
+    gfx.fillRect(ox + CHESTS[i].tx * s, my(CHESTS[i].ty), 3, 3, RGB565(150, 100, 50));
+  }
+  for (int i = 0; i < N_PAGES; i++) {
+    if (pagesMask & (1u << i)) continue;
+    if (!inView(PAGES[i].ty) || !tileSeen(PAGES[i].tx, PAGES[i].ty)) continue;
+    gfx.fillRect(ox + PAGES[i].tx * s, my(PAGES[i].ty), 3, 3, RGB565(196, 180, 140));
+    gfx.drawPixel(ox + PAGES[i].tx * s + 1, my(PAGES[i].ty) + 1, C_BLOOD);
   }
   for (int k = 0; k < 2; k++) {
-    if (keysMask & (1u << k)) continue;
-    gfx.fillCircle(ox + KEY_TILE[k][0] * s + 1,
-                          oy + KEY_TILE[k][1] * s + 1, 2, C_GOLD);
+    if ((keysMask & (1u << k)) || !inView(KEY_TILE[k][1])) continue;
+    gfx.fillCircle(ox + KEY_TILE[k][0] * s + 1, my(KEY_TILE[k][1]) + 1, 2,
+                   k == 0 ? C_BONE_D : C_GOLD);
   }
-  if (cpX > 0)  // ponto de renascer
-    gfx.drawCircle(ox + (int)(cpX / TILE) * s + 1,
-                   oy + (int)(cpY / TILE) * s + 1, 2, C_FLAME2);
+  if (cpX > 0 && inView((int)(cpY / TILE)))  // ponto de renascer
+    gfx.drawCircle(ox + (int)(cpX / TILE) * s + 1, my((int)(cpY / TILE)) + 1, 2,
+                   C_FLAME2);
   // Vela piscando
   if ((millis() / 300) % 2 == 0)
-    gfx.fillCircle(ox + (int)(px / TILE) * s + 1,
-                          oy + (int)(py / TILE) * s + 1, 2, C_EYE);
+    gfx.fillCircle(ox + (int)(px / TILE) * s + 1, my((int)(py / TILE)) + 1, 2, C_EYE);
+  // setas: ha mais mapa acima/abaixo
+  gfx.fillTriangle(222, 114, 230, 114, 226, 109, top > 0 ? C_BONE : RGB565(30, 30, 30));
+  gfx.fillTriangle(222, 117, 230, 117, 226, 122,
+                   top + MAP_ROWS < MAP_H ? C_BONE : RGB565(30, 30, 30));
+  // legenda
+  const int lx = 202;
+  gfx.setTextDatum(middle_left);
+  gfx.setTextColor(C_MUTED);
+  gfx.fillCircle(lx, 20, 1, C_FLAME);                 gfx.drawString("alma", lx + 6, 20);
+  gfx.fillCircle(lx, 32, 2, C_GOLD);                  gfx.drawString("chave", lx + 6, 32);
+  gfx.fillRect(lx - 1, 43, 3, 3, RGB565(150, 100, 50)); gfx.drawString("bau", lx + 6, 44);
+  gfx.fillRect(lx - 1, 55, 3, 3, RGB565(196, 180, 140)); gfx.drawString("memo", lx + 6, 56);
+  gfx.drawCircle(lx, 68, 2, C_FLAME2);                gfx.drawString("vela", lx + 6, 68);
+  gfx.fillCircle(lx, 80, 2, C_EYE);                   gfx.drawString("voce", lx + 6, 80);
   char buf[64];
-  snprintf(buf, sizeof(buf), "%s %d/%d  A volta  B diario",
-           curRegion >= 0 ? REGIONS[curRegion].name : "Cripta",
-           flamesTotal(), TOTAL_FLAMES);
+  gfx.setTextDatum(middle_center);
+  gfx.setTextColor(C_FLAME);
+  snprintf(buf, sizeof(buf), "%d/%d", flamesTotal(), TOTAL_FLAMES);
+  gfx.drawString(buf, 218, 92);
+  gfx.setTextColor(RGB565(196, 180, 140));
+  snprintf(buf, sizeof(buf), "M %d/%d", pagesTotal(), N_PAGES);
+  gfx.drawString(buf, 218, 102);
+  snprintf(buf, sizeof(buf), "%s   A volta  B diario",
+           curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
   gfx.setTextColor(C_GOLD);
-  gfx.drawString(buf, 120, 130);
+  gfx.drawString(buf, 120, 129);
 }
 
 // ---------- Diario da Vela (v0.4.0): resumo, objetivo e estatisticas ----------
@@ -2133,7 +2871,8 @@ static void drawDiary() {
   gfx.drawString(buf, 14, 64);
   int regs = 0;
   for (int i = 0; i < N_REGIONS; i++) if (visitedMask & (1u << i)) regs++;
-  snprintf(buf, sizeof(buf), "Regioes exploradas %d/%d", regs, N_REGIONS);
+  snprintf(buf, sizeof(buf), "Regioes %d/%d   Memorias %d/%d", regs, N_REGIONS,
+           pagesTotal(), N_PAGES);
   gfx.drawString(buf, 14, 75);
   gfx.drawFastHLine(14, 84, 212, RGB565(72, 58, 38));
   const char *l1, *l2;
@@ -2145,8 +2884,49 @@ static void drawDiary() {
   gfx.drawString(l2, 14, 114);
   gfx.setTextDatum(middle_center);
   gfx.setTextColor(C_MUTED);
-  gfx.drawString(finishedTrue ? "* final verdadeiro *  A volta  B mapa"
-                              : "A volta ao jogo   B mapa", 120, 125);
+  gfx.drawString(finishedTrue ? "* final verdadeiro * A volta B memorias"
+                              : "A volta ao jogo   B memorias", 120, 125);
+}
+
+// ---------- Memorias do Sineiro (v0.5.0): folhear as paginas lidas ----------
+static uint8_t pageView = 0;   // indice da memoria em exibicao
+static int nextReadPage(int from) {  // proxima pagina lida a partir de 'from'
+  for (int i = from; i < N_PAGES; i++) if (pagesMask & (1u << i)) return i;
+  return -1;
+}
+static void drawPages() {
+  gfx.fillScreen(RGB565(10, 9, 8));
+  gfx.fillRoundRect(6, 4, 228, 127, 6, RGB565(36, 31, 24));
+  gfx.drawRoundRect(6, 4, 228, 127, 6, RGB565(92, 74, 46));
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_GOLD);
+  gfx.drawString("~ Memorias do Sineiro ~", 120, 13);
+  // fileira de 6 paginas: lidas (pergaminho) / nao achadas (sombra)
+  for (int i = 0; i < N_PAGES; i++) {
+    int bx = 54 + i * 23, by = 24;
+    bool got = pagesMask & (1u << i);
+    uint16_t c = got ? RGB565(196, 180, 140) : RGB565(48, 42, 34);
+    gfx.fillRect(bx, by, 14, 10, c);
+    gfx.fillCircle(bx, by + 5, 2, got ? C_BONE_D : RGB565(40, 35, 28));
+    gfx.fillCircle(bx + 14, by + 5, 2, got ? C_BONE_D : RGB565(40, 35, 28));
+    if (got) gfx.drawFastVLine(bx + 7, by, 10, C_BLOOD);
+    if (got && i == pageView) gfx.drawRect(bx - 3, by - 2, 21, 14, C_FLAME2);
+  }
+  if (!pagesMask) {
+    gfx.setTextColor(C_BONE_D);
+    gfx.drawString("Nenhuma memoria encontrada.", 120, 62);
+    gfx.drawString("Paginas antigas brilham pelo", 120, 76);
+    gfx.drawString("chao da cripta. Procure!", 120, 88);
+  } else {
+    const PageDef& pg = PAGES[pageView];
+    gfx.setTextColor(C_FLAME2);
+    gfx.drawString(pg.title, 120, 46);
+    gfx.setTextColor(C_BONE);
+    for (int l = 0; l < 4; l++) gfx.drawString(pg.lines[l], 120, 62 + l * 12);
+  }
+  gfx.setTextColor(C_MUTED);
+  gfx.drawString("A volta ao jogo   B proxima", 120, 124);
 }
 
 static int chestsTotal() {
@@ -2190,7 +2970,7 @@ static void drawPlay() {
     int sx = KEY_TILE[k][0] * TILE + 8 - (int)camX;
     int sy = KEY_TILE[k][1] * TILE + 10 - (int)camY;
     if (sx > -16 && sx < SCR_W + 16 && sy > -16 && sy < SCR_H + 16)
-      drawKeyItem(sx, sy);
+      drawKeyItem(sx, sy, k);
   }
   for (int i = 0; i < N_CHESTS; i++) {
     int sx = CHESTS[i].tx * TILE + 8 - (int)camX;
@@ -2206,7 +2986,14 @@ static void drawPlay() {
     drawHeart((int)pickups[i].x - (int)camX,
               (int)pickups[i].y - (int)camY - 4 + bob, true);
   }
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < N_PAGES; i++) {  // memorias no chao
+    if (pagesMask & (1u << i)) continue;
+    int sx = PAGES[i].tx * TILE + 8 - (int)camX;
+    int sy = PAGES[i].ty * TILE + 10 - (int)camY;
+    if (sx > -16 && sx < SCR_W + 16 && sy > -16 && sy < SCR_H + 16)
+      drawPageItem(sx, sy, (float)i);
+  }
+  for (int i = 0; i < N_SIGNS; i++) {
     int sx = SIGNS[i].tx * TILE + 8 - (int)camX;
     int sy = SIGNS[i].ty * TILE + 14 - (int)camY;
     if (sx > -16 && sx < SCR_W + 16 && sy > -20 && sy < SCR_H + 16)
@@ -2214,10 +3001,10 @@ static void drawPlay() {
   }
   // entidades ordenadas por Y (quem esta mais ao sul desenha por cima)
   struct Ent { uint8_t kind; int8_t idx; float y; };
-  Ent ents[1 + 3 + MAX_GHOST];
+  Ent ents[1 + N_NPCS + MAX_GHOST];
   int n = 0;
   ents[n++] = {0, 0, py};
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < N_NPCS; i++)
     ents[n++] = {1, (int8_t)i, (float)(NPCS[i].ty * TILE + 14)};
   for (int i = 0; i < MAX_GHOST; i++)
     if (ghosts[i].alive) ents[n++] = {2, (int8_t)i, ghosts[i].y};
@@ -2247,7 +3034,8 @@ static void drawPlay() {
       else if (g.guardian && g.mode == GM_STUN) fx = 2;
       else if (ents[i].idx > GUARDIAN) fx = 3;
       if (sx > -24 && sx < SCR_W + 24 && sy > -28 && sy < SCR_H + 24)
-        drawGhostTop(sx, sy, g.guardian, (float)ents[i].idx * 2.1f, fx);
+        drawGhostTop(sx, sy, g.guardian, (float)ents[i].idx * 2.1f, fx,
+                     px < g.x - 6 ? -1 : px > g.x + 6 ? 1 : 0);
     }
   }
   int vx = (int)px - (int)camX, vy = (int)py - (int)camY;
@@ -2379,7 +3167,7 @@ static void respawn() {
   resetGhosts();
   if (cpX > 0) {  // checkpoint: renasce na ultima vela acesa
     px = cpX; py = cpY;
-    curZone = zoneAt(px);
+    curZone = zoneAt(px, py);
     curRegion = regionAt(px, py);
     camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
   } else {
@@ -2462,6 +3250,7 @@ static void damageGhost(int i, bool fromNova) {
       playFanfare(SONG_FAN_BOSS);
       showToast("O Guardiao recuou! O altar espera");
       for (int k = GUARDIAN + 1; k < MAX_GHOST; k++) ghosts[k].alive = false;
+      openScriptDialog(SC_GUARDIAN, C_GOLD);  // ele finalmente fala
     } else {
       // invoca um fantasma de sangue a cada golpe sofrido
       int k = GUARDIAN + (GUARDIAN_HP - g.hp);
@@ -2496,10 +3285,11 @@ static bool nearestTarget(float& tx, float& ty) {
     float d = dist2(px, py, x, y);
     if (d < best) { best = d; tx = x; ty = y; found = true; }
   };
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < N_NPCS; i++)
     consider(NPCS[i].tx * TILE + 8, NPCS[i].ty * TILE + 12);
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < N_SIGNS; i++)
     consider(SIGNS[i].tx * TILE + 8, SIGNS[i].ty * TILE + 12);
+  if (!gateOpen) consider(LEVER_TX * TILE + 8, LEVER_TY * TILE + 8);
   for (int i = 0; i < N_CHESTS; i++)
     if (!(chestsMask & (1u << i)))
       consider(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 10);
@@ -2511,10 +3301,12 @@ static bool nearestTarget(float& tx, float& ty) {
 static bool npcProgressed(int i) {
   if (i == 0) return keysMask & 1;
   if (i == 1) return keysMask & 2;
-  return flamesTotal() >= FLAMES_FOR_THRONE;
+  if (i == 2) return flamesTotal() >= FLAMES_FOR_THRONE;
+  if (i == 3) return gateOpen;
+  return pagesTotal() >= N_PAGES;
 }
-static const char* npcLine(int i, int line) {
-  return npcProgressed(i) ? NPC_AFTER[i][line] : NPCS[i].lines[line];
+static const char* const* npcLines(int i) {
+  return npcProgressed(i) ? NPC_AFTER[i] : NPCS[i].lines;
 }
 
 static void openChest(int i) {
@@ -2541,23 +3333,40 @@ static bool interactOrAttack() {
   facingVec(fx, fy);
   float frontX = px + fx * 14, frontY = py + fy * 14;
   // NPCs
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < N_NPCS; i++) {
     float nx = NPCS[i].tx * TILE + 8, ny = NPCS[i].ty * TILE + 12;
     if (dist2(frontX, frontY, nx, ny) < 20 * 20 ||
         dist2(px, py, nx, ny) < 16 * 16) {
-      dialogKind = 0; dialogIdx = i; dialogLine = 0;
-      state = ST_DIALOG;
+      openDialog(NPCS[i].name, npcLines(i), 4, C_FLAME, (int8_t)(i * 2));
       sfxPlay(SFX_DIALOG, (int8_t)(i * 2));
       return true;
     }
   }
   // placas
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < N_SIGNS; i++) {
     float nx = SIGNS[i].tx * TILE + 8, ny = SIGNS[i].ty * TILE + 12;
     if (dist2(frontX, frontY, nx, ny) < 20 * 20) {
-      dialogKind = 1; dialogIdx = i; dialogLine = 0;
-      state = ST_DIALOG;
+      openDialog(SIGNS[i].title, SIGNS[i].lines, 4, C_GOLD, 0);
       sfxPlay(SFX_SIGN);
+      return true;
+    }
+  }
+  // alavanca das catacumbas: abre o atalho para o cemiterio
+  {
+    float lx = LEVER_TX * TILE + 8, ly = LEVER_TY * TILE + 8;
+    if (dist2(frontX, frontY, lx, ly) < 18 * 18 ||
+        dist2(px, py, lx, ly) < 20 * 20) {
+      if (!gateOpen) {
+        gateOpen = true;
+        sfxPlay(SFX_DOOR_OPEN);
+        shakeUntil = millis() + 300;
+        burst(lx, ly - 4, C_BONE_D, 8);
+        saveProgress();
+        openScriptDialog(SC_LEVER, C_BONE_D);
+      } else {
+        showToast("A alavanca ja esta puxada");
+        sfxPlay(SFX_LOCKED);
+      }
       return true;
     }
   }
@@ -2589,9 +3398,11 @@ static bool interactOrAttack() {
       finished = true;
       if (flamesTotal() >= TOTAL_FLAMES) finishedTrue = true;
       saveProgress();
-      cutIsOutro = true; cutLine = 0;
-      state = ST_CUTSCENE;  // tema do final assume (desiredSong)
-      stateMs = millis();
+      // tema do final assume (desiredSong); 14 almas = final verdadeiro,
+      // e com as 6 memorias o Sineiro ganha o epilogo
+      startCutscene(!finishedTrue ? &SC_OUTRO
+                    : pagesTotal() >= N_PAGES ? &SC_EPILOGUE : &SC_OUTRO_TRUE,
+                    true);
       if (finishedTrue) sfxPlay(SFX_BELL);  // o sino da torre
       return true;
     }
@@ -2830,6 +3641,7 @@ static void updatePlay() {
       if (held >= 650) releaseNova();
     }
   }
+  if (state != ST_PLAY) return;  // a explosao pode ter vencido o Guardiao
 
   // espinhos
   if (tileAt((int)(px / TILE), (int)(py / TILE)) == '^')
@@ -2867,6 +3679,24 @@ static void updatePlay() {
       showToast(k == 0 ? "Chave de pedra! A porta a leste abre"
                        : "Chave do silencio! O trono espera");
       saveProgress();
+      openScriptDialog(k == 0 ? SC_KEY0 : SC_KEY1, C_GOLD);
+      return;
+    }
+  }
+  // memorias do Sineiro: pagina no chao abre a leitura na hora
+  for (int i = 0; i < N_PAGES; i++) {
+    if (pagesMask & (1u << i)) continue;
+    float qx = PAGES[i].tx * TILE + 8, qy = PAGES[i].ty * TILE + 10;
+    if (dist2(px, py, qx, qy) < 13 * 13) {
+      pagesMask |= (1u << i);
+      sfxPlay(SFX_SIGN);
+      burst(qx, qy - 6, C_BONE, 8);
+      char buf[44];
+      snprintf(buf, sizeof(buf), "Memoria do Sineiro %d/%d", pagesTotal(), N_PAGES);
+      showToast(buf);
+      saveProgress();
+      openDialog(PAGES[i].title, PAGES[i].lines, 4, C_BONE_D, -2);
+      return;
     }
   }
   // coracoes deixados pelos fantasmas
@@ -2903,16 +3733,14 @@ static void updatePlay() {
     }
     showToast(REGIONS[r].name);
   }
-  uint8_t z = zoneAt(px);
+  uint8_t z = zoneAt(px, py);
   if (z != curZone) {
     bool novo = z > curZone && z > unlockedZone;
     curZone = z;
     if (z > unlockedZone) unlockedZone = z;
     saveProgress();
     if (novo) {  // entrou num capitulo novo: cutscene
-      cutLine = 0; cutIsOutro = false;
-      state = ST_CUTSCENE;
-      stateMs = millis();
+      startCutscene(&INTRO[z], false);
       playFanfare(SONG_FAN_CHAPTER);
     }
   }
@@ -2979,7 +3807,7 @@ void setup() {
   loadProgress();
   applyVolume();
   resetGhosts();
-  curZone = zoneAt(px);
+  curZone = zoneAt(px, py);
   curRegion = regionAt(px, py);
   camX = px - SCR_W / 2;
   camY = py - SCR_H / 2;
@@ -2993,7 +3821,7 @@ void setup() {
 static void continueGame() {
   lives = maxLives;
   resetGhosts();
-  curZone = zoneAt(px);
+  curZone = zoneAt(px, py);
   curRegion = regionAt(px, py);
   camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
   showToast(curRegion >= 0 ? REGIONS[curRegion].name : "Cripta");
@@ -3002,7 +3830,9 @@ static void continueGame() {
 static void newGame() {
   resetProgress();
   startZone(0, true);
-  beginLoading(false, ST_CUTSCENE, ZONE_TITLE[0]);
+  cutPrologue = true;               // prologo antes do capitulo 1
+  cutScript = &SC_PROLOGUE;
+  beginLoading(false, ST_CUTSCENE, "Prologo");
 }
 
 void loop() {
@@ -3090,10 +3920,15 @@ void loop() {
     case ST_CUTSCENE:
       if (inA && millis() - stateMs > 250) {
         sfxPlay(SFX_DIALOG, (int8_t)cutLine);
-        if (++cutLine >= 5) {
-          state = cutIsOutro ? ST_MENU : ST_PLAY;
-          stateMs = millis();
-          if (cutIsOutro) menuSel = 0;
+        if (++cutLine >= (cutScript ? cutScript->n : 1)) {
+          if (cutPrologue) {          // prologo -> capitulo 1
+            cutPrologue = false;
+            startCutscene(&INTRO[0], false);
+          } else {
+            state = cutIsOutro ? ST_MENU : ST_PLAY;
+            stateMs = millis();
+            if (cutIsOutro) menuSel = 0;
+          }
         }
       }
       if (state == ST_CUTSCENE) drawCutscene();
@@ -3102,19 +3937,12 @@ void loop() {
       break;
 
     case ST_DIALOG:
-      if (inA) {
-        sfxPlay(SFX_DIALOG, (int8_t)(dialogLine * 2));
-        if (++dialogLine >= 4) state = ST_PLAY;
+      if (inA && millis() - stateMs > 200) {
+        sfxPlay(SFX_DIALOG, (int8_t)(dlgPitch + dialogLine * 2));
+        if (++dialogLine >= dlgCount) { state = ST_PLAY; aCharging = false; }
       }
       drawPlay();
-      if (dialogLine < 4 && dialogIdx >= 0) {
-        if (dialogKind == 0)
-          drawDialogBox(NPCS[dialogIdx].name, npcLine(dialogIdx, dialogLine),
-                        C_FLAME);
-        else
-          drawDialogBox(SIGNS[dialogIdx].title,
-                        SIGNS[dialogIdx].lines[dialogLine], C_GOLD);
-      }
+      if (state == ST_DIALOG) drawCurrentDialog();
       break;
 
     case ST_MAP:
@@ -3125,8 +3953,23 @@ void loop() {
 
     case ST_DIARY:
       if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; aCharging = false; }
-      else if (inB) { sfxPlay(SFX_MAP); state = ST_MAP; }
-      if (state == ST_DIARY) drawDiary(); else if (state == ST_MAP) drawMap(); else drawPlay();
+      else if (inB) {
+        sfxPlay(SFX_SIGN);
+        int f = nextReadPage(0);
+        pageView = f >= 0 ? (uint8_t)f : 0;
+        state = ST_PAGES;
+      }
+      if (state == ST_DIARY) drawDiary(); else if (state == ST_PAGES) drawPages(); else drawPlay();
+      break;
+
+    case ST_PAGES:
+      if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; aCharging = false; }
+      else if (inB) {  // proxima memoria lida; depois da ultima, volta ao mapa
+        int nx = pagesMask ? nextReadPage(pageView + 1) : -1;
+        if (nx >= 0) { pageView = (uint8_t)nx; sfxPlay(SFX_DIALOG, -2); }
+        else { sfxPlay(SFX_MAP); state = ST_MAP; }
+      }
+      if (state == ST_PAGES) drawPages(); else if (state == ST_MAP) drawMap(); else drawPlay();
       break;
 
     case ST_PLAY: {
@@ -3155,12 +3998,7 @@ void loop() {
                                                  : "Mas a cripta espera voce.", C_BLOOD);
       else if (state == ST_CUTSCENE) drawCutscene();
       else drawPlay();
-      if (state == ST_DIALOG && dialogIdx >= 0) {
-        if (dialogKind == 0)
-          drawDialogBox(NPCS[dialogIdx].name, npcLine(dialogIdx, 0), C_FLAME);
-        else
-          drawDialogBox(SIGNS[dialogIdx].title, SIGNS[dialogIdx].lines[0], C_GOLD);
-      }
+      if (state == ST_DIALOG) drawCurrentDialog();
       break;
     }
 

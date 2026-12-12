@@ -20,6 +20,22 @@ jobs:
             -I tests/stubs tests/test_logic.cpp -o test_logic
           ./test_logic
 
+  render:
+    # as imagens do README saem do codigo de desenho do firmware: compila
+    # tools/render com a LovyanGFX do M5GFX e gera todas as telas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Renderizador das imagens (tools/render + gen_media.py)
+        run: |
+          git clone --depth 1 https://github.com/m5stack/M5GFX.git "$RUNNER_TEMP/M5GFX"
+          pip install pillow
+          M5GFX_SRC="$RUNNER_TEMP/M5GFX/src" python3 scripts/gen_media.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cryptbound-telas
+          path: assets/*.png
+
   compile:
     runs-on: ubuntu-latest
     env:

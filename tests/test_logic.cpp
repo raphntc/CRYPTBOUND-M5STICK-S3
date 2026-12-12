@@ -35,16 +35,20 @@ static int g_fail = 0, g_pass = 0;
            std::printf(__VA_ARGS__); std::printf("\n"); }             \
   } while (0)
 
-static bool walkable(int tx, int ty, uint8_t keys) {
+static bool walkable(int tx, int ty, uint8_t keys, bool gate = false) {
   uint8_t saved = keysMask;
+  bool savedGate = gateOpen;
   keysMask = keys;
+  gateOpen = gate;
   bool ok = !tileSolid(tileAt(tx, ty));
   keysMask = saved;
+  gateOpen = savedGate;
   return ok;
 }
 
 // BFS por tiles a partir de um ponto, com um conjunto de chaves
-static std::set<std::pair<int, int>> reach(int sx, int sy, uint8_t keys) {
+static std::set<std::pair<int, int>> reach(int sx, int sy, uint8_t keys,
+                                           bool gate = false) {
   std::set<std::pair<int, int>> seen;
   std::queue<std::pair<int, int>> q;
   q.push({sx, sy});
@@ -55,7 +59,7 @@ static std::set<std::pair<int, int>> reach(int sx, int sy, uint8_t keys) {
     q.pop();
     for (auto& d : D) {
       int nx = x + d[0], ny = y + d[1];
-      if (!walkable(nx, ny, keys) || seen.count({nx, ny})) continue;
+      if (!walkable(nx, ny, keys, gate) || seen.count({nx, ny})) continue;
       seen.insert({nx, ny});
       q.push({nx, ny});
     }
@@ -84,7 +88,7 @@ static void resetAll() {
 
 static void testMap() {
   std::printf("[mapa]\n");
-  const std::string valid = "#.,+AtBCP^~=ofDE@";
+  const std::string valid = "#.,+AtBCP^~=ofDE@bwxkSTLG";
   for (int y = 0; y < MAP_H; y++) {
     CHECK((int)std::strlen(WORLD[y]) == MAP_W, "linha %d tem %zu colunas", y,
           std::strlen(WORLD[y]));
@@ -92,15 +96,15 @@ static void testMap() {
       char c = WORLD[y][x];
       CHECK(valid.find(c) != std::string::npos, "char invalido '%c' em %d,%d", c, x, y);
       if (x == 0 || y == 0 || x == MAP_W - 1 || y == MAP_H - 1)
-        CHECK(c == '#', "borda aberta em %d,%d", x, y);
+        CHECK(c == '#' || c == 'T', "borda aberta em %d,%d", x, y);
     }
   }
   // todo tile andavel pertence a uma regiao (curRegion/nevoa do mapa)
   int orphan = 0;
   for (int y = 0; y < MAP_H; y++)
     for (int x = 0; x < MAP_W; x++)
-      if (walkable(x, y, 3) && regionAt(x * TILE + 8, y * TILE + 8) < 0 &&
-          WORLD[y][x] != 'D' && WORLD[y][x] != 'E')  // portas ficam na divisa
+      if (walkable(x, y, 3, true) && regionAt(x * TILE + 8, y * TILE + 8) < 0 &&
+          !std::strchr("DEGo", WORLD[y][x]))  // portas e arcos ficam na divisa
         orphan++;
   CHECK(orphan == 0, "%d tiles andaveis fora de qualquer regiao", orphan);
 }
@@ -119,12 +123,27 @@ static void testPlacement() {
   for (int z = 0; z < N_ZONES; z++) {
     CHECK(boxFree(ZONE_SPAWN[z][0] * TILE + 8, ZONE_SPAWN[z][1] * TILE + 8),
           "spawn do capitulo %d bloqueado", z);
-    CHECK(zoneAt(ZONE_SPAWN[z][0] * TILE + 8) == z, "spawn %d fora do capitulo", z);
+    CHECK(zoneAt(ZONE_SPAWN[z][0] * TILE + 8, ZONE_SPAWN[z][1] * TILE + 8) == z,
+          "spawn %d fora do capitulo", z);
   }
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < N_NPCS; i++)
     CHECK(walkable(NPCS[i].tx, NPCS[i].ty, 3), "NPC %d em tile solido", i);
+  for (int i = 0; i < N_SIGNS; i++)
     CHECK(walkable(SIGNS[i].tx, SIGNS[i].ty, 3), "placa %d em tile solido", i);
+  for (int i = 0; i < N_PAGES; i++) {
+    CHECK(walkable(PAGES[i].tx, PAGES[i].ty, 3), "memoria %d em tile solido", i);
+    CHECK(tileAt(PAGES[i].tx, PAGES[i].ty) != '^', "memoria %d sobre espinho", i);
   }
+  CHECK(tileAt(LEVER_TX, LEVER_TY) == 'L', "alavanca fora do tile L");
+  // portao: fechado bloqueia, aberto deixa passar; vizinhos de cima e
+  // de baixo andaveis (senao o atalho nao liga nada)
+  int gx = -1, gy = -1;
+  for (int y = 0; y < MAP_H; y++)
+    for (int x = 0; x < MAP_W; x++)
+      if (WORLD[y][x] == 'G') { gx = x; gy = y; }
+  CHECK(gx >= 0, "mapa sem portao G");
+  CHECK(!walkable(gx, gy, 3, false) && walkable(gx, gy, 3, true), "portao nao abre");
+  CHECK(walkable(gx, gy - 1, 0) && walkable(gx, gy + 1, 0), "portao nao liga nada");
   // nenhum espinho no tile de uma chama/bau (seria armadilha injusta)
   for (int i = 0; i < TOTAL_FLAMES; i++)
     CHECK(tileAt(FLAMES[i].tx, FLAMES[i].ty) != '^', "chama %d sobre espinho", i);
@@ -149,8 +168,28 @@ static void testReachability() {
   for (int i = 0; i < N_CHESTS; i++)
     CHECK(touchable(r2, CHESTS[i].tx, CHESTS[i].ty), "bau %d inalcancavel", i);
   CHECK(touchable(r2, 60, 20), "altar inalcancavel");
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < N_NPCS; i++)
     CHECK(touchable(r2, NPCS[i].tx, NPCS[i].ty), "NPC %d inalcancavel", i);
+  for (int i = 0; i < N_SIGNS; i++)
+    CHECK(touchable(r2, SIGNS[i].tx, SIGNS[i].ty), "placa %d inalcancavel", i);
+  for (int i = 0; i < N_PAGES; i++)
+    CHECK(touchable(r2, PAGES[i].tx, PAGES[i].ty), "memoria %d inalcancavel", i);
+  // Catacumbas: so com a chave de pedra (desce pelo Poco); a alavanca
+  // e alcancavel e o portao aberto liga as Catacumbas ao Cemiterio
+  int cat = -1;
+  for (int g = 0; g < N_REGIONS; g++)
+    if (std::string(REGIONS[g].name) == "Catacumbas") cat = g;
+  CHECK(cat >= 0, "regiao Catacumbas sumiu");
+  auto inRegion = [&](const std::set<std::pair<int, int>>& r, int g) {
+    for (auto& t : r)
+      if (regionAt(t.first * TILE + 8, t.second * TILE + 8) == g) return true;
+    return false;
+  };
+  CHECK(!inRegion(r0, cat), "Catacumbas acessiveis sem chave");
+  CHECK(inRegion(r1, cat), "Catacumbas inacessiveis com a chave de pedra");
+  CHECK(touchable(r1, LEVER_TX, LEVER_TY), "alavanca inalcancavel");
+  auto rg = reach(sx, sy, 0, true);
+  CHECK(inRegion(rg, cat), "portao aberto nao liga o Cemiterio as Catacumbas");
   for (int g = 0; g < N_REGIONS; g++) {
     bool any = false;
     for (auto& t : r2)
@@ -171,9 +210,10 @@ static void testSave() {
   flamesMask = 0x1A5; keysMask = 3; visitedMask = 0x2F3; unlockedZone = 2;
   finished = true; finishedTrue = false; volumeLvl = 3; chestsMask = 5;
   hasBoot = true; maxLives = 5; deaths = 7; playSeconds = 4321;
-  cpX = 410; cpY = 330; wifiOn = false;
+  cpX = 410; cpY = 330; wifiOn = false; pagesMask = 0x2D; gateOpen = true;
   saveProgress();
   resetProgress(); px = py = 0; facing = DIR_DOWN; volumeLvl = 0; wifiOn = true;
+  CHECK(pagesMask == 0 && !gateOpen, "resetProgress nao zerou memorias/portao");
   loadProgress();
   CHECK(px == 300.5f && py == 200.25f, "posicao nao voltou (%f,%f)", px, py);
   CHECK(facing == DIR_UP, "direcao nao voltou");
@@ -183,6 +223,7 @@ static void testSave() {
   CHECK(deaths == 7 && playSeconds == 4321, "estatisticas");
   CHECK(cpX == 410 && cpY == 330, "checkpoint");
   CHECK(!wifiOn, "wifi");
+  CHECK(pagesMask == 0x2D && gateOpen, "memorias/portao (v0.5) nao voltaram");
 
   // save da v0.3 (ver 2): som OFF vira volume mudo; itens novos zerados
   g_nvs.clear();
@@ -196,17 +237,20 @@ static void testSave() {
   CHECK(volumeLvl == 0 && !soundOn, "v0.3 som OFF -> volume mudo");
   CHECK(maxLives == 3 && !hasBoot && chestsMask == 0, "v0.3 sem itens novos");
   CHECK(flamesMask == 3 && keysMask == 1 && px == 100, "v0.3 progresso mantido");
+  CHECK(pagesMask == 0 && !gateOpen, "v0.3 sem memorias/portao");
 
   // save corrompido: valores fora da faixa sao saneados
   g_nvs.clear();
   p.begin("cryptbound", false);
   p.putUChar("ver", 3); p.putFloat("posx", -50); p.putUChar("vol", 9);
   p.putChar("maxlives", 42); p.putUChar("facing", 7); p.putUInt("flames", 0xFFFFFFFF);
+  p.putUChar("pages", 0xFF);
   p.end();
   loadProgress();
   CHECK(px > 0 && volumeLvl <= 3 && maxLives == 3 && (uint8_t)facing <= 3,
         "save corrompido nao foi saneado");
   CHECK(flamesTotal() == TOTAL_FLAMES, "mascara de almas nao limitada");
+  CHECK(pagesTotal() == N_PAGES && pagesMask < (1u << N_PAGES), "mascara de memorias");
 }
 
 static void testMusicTables() {
@@ -315,7 +359,14 @@ static void testGuardian() {
   ghosts[GUARDIAN].alive = false;
   px = 59 * TILE + 8; py = 21 * TILE + 8;
   interactOrAttack();
-  CHECK(finishedTrue, "final verdadeiro com 14 almas");
+  CHECK(finishedTrue && cutScript == &SC_OUTRO_TRUE, "final verdadeiro com 14 almas");
+  resetAll();
+  flamesMask = (1u << TOTAL_FLAMES) - 1;
+  pagesMask = (1u << N_PAGES) - 1;
+  ghosts[GUARDIAN].alive = false;
+  px = 59 * TILE + 8; py = 21 * TILE + 8;
+  interactOrAttack();
+  CHECK(cutScript == &SC_EPILOGUE, "epilogo com as 6 memorias");
 }
 
 static void testChestsCheckpointsPickups() {
@@ -417,18 +468,97 @@ static void testSimulation() {
   state = ST_PLAY; drawPlay(); drawMenu(); drawHelp(); drawChapters(); drawMap();
   drawDiary(); cutLine = 0; cutIsOutro = false; drawCutscene(); cutIsOutro = true; drawCutscene();
   finishedTrue = true; drawCutscene(); drawDiary();
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < N_NPCS; i++)
     for (int l = 0; l < 4; l++) {
       drawDialogBox(NPCS[i].name, NPCS[i].lines[l], C_FLAME);
       drawDialogBox(NPCS[i].name, NPC_AFTER[i][l], C_FLAME);
-      drawDialogBox(SIGNS[i].title, SIGNS[i].lines[l], C_GOLD);
     }
+  for (int i = 0; i < N_SIGNS; i++)
+    for (int l = 0; l < 4; l++) drawDialogBox(SIGNS[i].title, SIGNS[i].lines[l], C_GOLD);
+  for (int i = 0; i < N_PAGES; i++) {
+    for (int l = 0; l < 4; l++) drawDialogBox(PAGES[i].title, PAGES[i].lines[l], C_BONE_D);
+    pagesMask = (1u << (i + 1)) - 1; pageView = i; drawPages();
+  }
+  pagesMask = 0; drawPages(); drawMap();
+  const Script* all[] = {&SC_PROLOGUE, &INTRO[0], &INTRO[1], &INTRO[2], &SC_OUTRO,
+                         &SC_OUTRO_TRUE, &SC_EPILOGUE, &SC_KEY0, &SC_KEY1,
+                         &SC_GUARDIAN, &SC_LEVER};
+  for (const Script* sc : all) {
+    CHECK(sc->n > 0 && sc->lines, "cena vazia: %s", sc->title);
+    for (int l = 0; l < sc->n; l++) {
+      CHECK(sc->lines[l] != nullptr, "linha nula em %s", sc->title);
+      cutScript = sc; cutLine = l; drawCutscene();
+      drawDialogBox(sc->title, sc->lines[l], C_GOLD);
+    }
+  }
+  // mapa rolando: Vela no topo e no fundo do mundo
+  py = 2 * TILE; drawMap();
+  py = (MAP_H - 2) * TILE; drawMap();
   for (int i = 0; i < N_CHESTS; i++) { showToast(CHESTS[i].msg); drawPlay(); }
   std::set<std::string> uniq;
   for (auto& o : g_textOverflows) uniq.insert(o.text);
   for (auto& t : uniq) std::printf("  texto vaza da tela: \"%s\"\n", t.c_str());
   CHECK(uniq.empty(), "%zu textos vazam da tela", uniq.size());
   CHECK(canvas.pushes > 1000, "framebuffer nao foi usado (%ld)", canvas.pushes);
+}
+
+static void pressA() {
+  g_fakeMs += 300; M5.BtnA.pressed = true; loop();
+  g_fakeMs += 20; M5.BtnA.pressed = false; loop();
+}
+
+static void testStory() {
+  std::printf("[historia: prologo, memorias, alavanca e conversas]\n");
+  resetAll();
+  // novo jogo: prologo -> abertura do capitulo 1 -> jogando
+  newGame();
+  for (int f = 0; f < 400 && state == ST_LOADING; f++) { g_fakeMs += 16; loop(); }
+  CHECK(state == ST_CUTSCENE && cutScript == &SC_PROLOGUE, "novo jogo sem prologo");
+  int guard = 0;
+  while (state == ST_CUTSCENE && cutScript == &SC_PROLOGUE && guard++ < 50) {
+    pressA();
+  }
+  CHECK(state == ST_CUTSCENE && cutScript == &INTRO[0], "prologo nao levou ao capitulo 1");
+  guard = 0;
+  while (state == ST_CUTSCENE && guard++ < 50) { pressA(); }
+  CHECK(state == ST_PLAY, "abertura do capitulo 1 nao terminou");
+
+  // memoria: andar por cima pega, salva e abre a leitura
+  for (int i = 0; i < N_PAGES; i++) {
+    resetAll();
+    pagesMask = 0;
+    px = PAGES[i].tx * TILE + 8; py = PAGES[i].ty * TILE + 10;
+    updatePlay();
+    CHECK(pagesMask == (1u << i), "memoria %d nao foi pega", i);
+    CHECK(state == ST_DIALOG && dlgLines == PAGES[i].lines, "memoria %d nao abriu", i);
+    CHECK(g_nvs.count("cryptbound/pages"), "memoria %d nao salvou", i);
+  }
+
+  // alavanca: abre o portao, salva e conta a cena; 2a vez so avisa
+  resetAll();
+  px = (LEVER_TX + 1) * TILE + 8; py = LEVER_TY * TILE + 8; facing = DIR_LEFT;
+  CHECK(boxFree(px, py), "posicao de teste da alavanca bloqueada");
+  interactOrAttack();
+  CHECK(gateOpen && state == ST_DIALOG && dlgLines == SC_LEVER.lines, "alavanca falhou");
+  state = ST_PLAY;
+  interactOrAttack();
+  CHECK(gateOpen && state == ST_PLAY, "alavanca puxada de novo abriu dialogo");
+
+  // conversa avanca linha a linha e volta ao jogo
+  resetAll();
+  placeAtZone(0);
+  openScriptDialog(SC_KEY0, C_GOLD);
+  CHECK(state == ST_DIALOG && dlgCount == SC_KEY0.n, "dialogo da chave");
+  guard = 0;
+  while (state == ST_DIALOG && guard++ < 50) { pressA(); }
+  CHECK(state == ST_PLAY, "dialogo nao fechou (estado %d, linha %d/%d)", state,
+        dialogLine, dlgCount);
+
+  // falas "depois": Coveiro com portao aberto, Eco com as 6 memorias
+  for (int i = 0; i < N_NPCS; i++) {
+    const char* const* l = npcLines(i);
+    CHECK(l != nullptr, "NPC %d sem falas", i);
+  }
 }
 
 int main() {
@@ -441,6 +571,7 @@ int main() {
   testGuardian();
   testChestsCheckpointsPickups();
   testWebController();
+  testStory();
   testSimulation();
   std::printf("\n%d verificacoes ok, %d falhas\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

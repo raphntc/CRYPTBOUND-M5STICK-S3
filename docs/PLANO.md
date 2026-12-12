@@ -5,10 +5,40 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.4.0 — 2026-12-12, a grande revisão)
+## Estado atual (v0.5.0 — 2026-12-12, modelagem, história e mapa)
 
-A v0.4.0 atende ao pedido do Raphael ("melhore o jogo, faça todas as melhorias
-possíveis") e adianta de uma vez vários itens da lista abaixo:
+A v0.5.0 atende ao pedido "melhore a modelagem, adicione mais história,
+melhore o mapa":
+
+- [x] Modelagem nova de todos os bonecos: contorno escuro, luz e sombra,
+  Vela com caminhada em 4 quadros e respiração parada, fantasmas com barra
+  ondulando e olhos que seguem a Vela, Guardião com coroa de joias,
+  correntes e o sino rachado no peito, 5 NPCs com silhuetas próprias
+- [x] Itens redesenhados (chama, chaves de pedra/ouro, página de memória) e
+  tiles com volume: paredes com topo e face de tijolos, sombra no chão,
+  margem de espuma na água, túmulos em 3 formatos, tochas, flores raras
+- [x] Mundo de 64×48: Catacumbas e Ossuário debaixo do Poço, com alavanca que
+  abre um portão-atalho para o Cemitério (salvo em NVS)
+- [x] Tiles novos: ossos, teias, túmulo quebrado, caixão, estátua, tocha,
+  alavanca e portão
+- [x] Prólogo ilustrado (o sino rachado), 6 Memórias do Sineiro para ler e
+  reler (B no diário), epílogo com o nome do Sineiro (Osmar) quando o final
+  verdadeiro vem com as 6 memórias
+- [x] NPCs novos: Coveiro (Cemitério) e Eco (Ossuário), com falas que mudam
+- [x] Cenas curtas ao pegar cada chave, ao vencer o Guardião e na alavanca
+- [x] Mapa novo: rola sozinho (48 linhas), legenda, região atual pulsando,
+  memórias e chaves coloridas
+- [x] Save continua v3 (chaves novas "pages" e "gate" com padrão seguro)
+- [x] Imagens do README geradas pelo próprio código de desenho do firmware
+  (`tools/render`: o `.ino` compilado no PC com a LovyanGFX real do M5GFX)
+- [x] Testes: portão, alavanca, memórias, prólogo → capítulo 1, epílogo,
+  Catacumbas só com a chave de pedra, save das memórias/portão; CI ganhou um
+  job que gera as telas
+
+### v0.4.0 — a grande revisão
+
+A v0.4.0 atende ao pedido "melhore o jogo, faça todas as melhorias
+possíveis" e adianta de uma vez vários itens da lista abaixo:
 
 - [x] Framebuffer (M5Canvas 240×135) enviado inteiro a cada quadro: fim do
       flicker; fallback para desenho direto se faltar memória
@@ -147,7 +177,7 @@ Zelda/Pokémon clássicos:
 ## Próximas entregas (ordem sugerida)
 
 ### Mundo e exploração
-- [ ] Região nova ao sul do Poço (catacumbas) com atalho destravável
+- [x] Região nova ao sul do Poço (catacumbas) com atalho destravável — v0.5.0
 - [x] Item permanente: bota de osso (anda mais rápido) — v0.4.0
 - [ ] Capa de cinzas (dash)
 - [x] Baús com recompensas (vida extra, bota) — v0.4.0
@@ -155,7 +185,8 @@ Zelda/Pokémon clássicos:
 
 ### História e personagens
 - [x] Diálogos que mudam conforme o progresso (NPCs reagem às chaves/almas) — v0.4.0
-- [ ] Cutscene curta ao pegar cada chave
+- [x] Cutscene curta ao pegar cada chave — v0.5.0
+- [x] Prólogo, memórias do Sineiro e epílogo — v0.5.0
 - [x] Final alternativo com as 14 almas (final verdadeiro) — v0.4.0
 - [x] Diário da Vela: resumo, estatísticas e objetivo atual — v0.4.0
 
@@ -183,5 +214,5 @@ Zelda/Pokémon clássicos:
 - Exploração top-down de mundo aberto é o formato do jogo; controles sempre
   em 2 botões + celular opcional; documentar qualquer mudança no README.
 - README e imagens sempre fiéis ao firmware (regenerar com `scripts/gen_media.py`,
-  que lê o mapa do `.ino`).
+  que desenha as telas com o próprio código do `.ino` via `tools/render`).
 - Verificação sem hardware declarada com honestidade; CI verde não é teste no aparelho.
