@@ -5,7 +5,18 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.5.0 — 2026-12-12, modelagem, história e mapa)
+## Estado atual (v0.6.0 — 2026-12-12, segredos)
+
+- [x] 7 easter eggs contados no Diário (`Segredos N/7`), salvos em NVS:
+  Fuligem, o gato da Biblioteca (9 carinhos enchem a vida), patinho de
+  borracha no Poço, 3 lápides falantes, modo festa (segurar BtnB 3 s no
+  menu: chapéus de festa e confete), a Vela dançando quando fica 12 s parada
+- [x] Mensagem especial na 13ª morte
+- [x] SFX novos (quack, ronronar, festa) em `scripts/gen_music.py`
+- [x] Capítulo trancado mostra só o número (o título inteiro vazava da tela)
+- [x] Testes dos segredos; imagens `segredo-*.png` no README (com spoiler)
+
+### v0.5.0 — modelagem, história e mapa
 
 A v0.5.0 atende ao pedido "melhore a modelagem, adicione mais história,
 melhore o mapa":

@@ -109,7 +109,9 @@ def main():
         "alavanca", "eco", "menu", "ajuda", "capitulos", "loading",
         "prologo", "prologo-sino", "dialogo", "cutscene-cap2",
         "cutscene-cap3", "final", "final-verdadeiro", "epilogo", "mapa",
-        "mapa-catacumbas", "diario", "memorias"]
+        "mapa-catacumbas", "diario", "memorias",
+        "segredo-gato", "segredo-patinho", "segredo-lapide",
+        "segredo-festa-menu", "segredo-festa", "segredo-danca"]
     for n in screens:
         save(frame(n), n + ".png")
 

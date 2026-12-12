@@ -84,6 +84,7 @@ static void resetAll() {
   state = ST_PLAY;
   hurtUntil = 0;
   toastUntil = 0;
+  lastInputMs = g_fakeMs;   // ninguem "parado" (senao a Vela danca)
 }
 
 static void testMap() {
@@ -475,6 +476,21 @@ static void testSimulation() {
     }
   for (int i = 0; i < N_SIGNS; i++)
     for (int l = 0; l < 4; l++) drawDialogBox(SIGNS[i].title, SIGNS[i].lines[l], C_GOLD);
+  for (int i = 0; i < 3; i++)
+    for (int l = 0; l < 4; l++) drawDialogBox(TOMBS[i].title, TOMBS[i].lines[l], C_BONE_D);
+  // avisos dos segredos (o mais longo: "Segredo 7/7: ...") e a 13a morte
+  const char* eggMsgs[] = {"Fuligem gostou de voce!", "QUACK. Ele te julga.",
+                           "Lapide falante", "A Vela danca sozinha",
+                           "Fuligem ronrona alto", "Fuligem ronrona... 8/9"};
+  for (const char* m : eggMsgs) {
+    char b[44];
+    snprintf(b, sizeof(b), "Segredo 7/7: %s", m);
+    showToast(b); drawPlay();
+    CHECK(std::strlen(b) < 43, "aviso de segredo cortado: %s", b);
+  }
+  deaths = 13; state = ST_DEAD; drawMessage("A chama apagou...", deathSub(), C_BLOOD);
+  partyMode = true; drawMenu(); drawPlay(); partyMode = false;
+  lastInputMs = 0; state = ST_PLAY; drawPlay();  // Vela dancando
   for (int i = 0; i < N_PAGES; i++) {
     for (int l = 0; l < 4; l++) drawDialogBox(PAGES[i].title, PAGES[i].lines[l], C_BONE_D);
     pagesMask = (1u << (i + 1)) - 1; pageView = i; drawPages();
@@ -500,6 +516,101 @@ static void testSimulation() {
   for (auto& t : uniq) std::printf("  texto vaza da tela: \"%s\"\n", t.c_str());
   CHECK(uniq.empty(), "%zu textos vazam da tela", uniq.size());
   CHECK(canvas.pushes > 1000, "framebuffer nao foi usado (%ld)", canvas.pushes);
+}
+
+static void testEggs() {
+  std::printf("[segredos: gato, patinho, lapides, modo festa, danca]\n");
+  auto r = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 3, true);
+  // o gato fica num tile andavel e alcancavel; lapides sao 't' alcancaveis
+  CHECK(walkable(CAT_TX, CAT_TY, 3) && touchable(r, CAT_TX, CAT_TY), "gato inalcancavel");
+  for (int i = 0; i < 3; i++) {
+    CHECK(tileAt(TOMBS[i].tx, TOMBS[i].ty) == 't', "lapide %d fora de um tumulo", i);
+    CHECK(touchable(r, TOMBS[i].tx, TOMBS[i].ty), "lapide %d inalcancavel", i);
+  }
+  // o patinho nunca sai da agua, em nenhum momento da deriva
+  bool dry = false;
+  for (unsigned long t = 0; t < 20000; t += 37) {
+    g_fakeMs = 100000 + t;
+    float dx, dy;
+    duckPos(dx, dy);
+    for (int ox = -6; ox <= 6; ox += 12)
+      for (int oy = -4; oy <= 4; oy += 8)
+        if (tileAt((int)((dx + ox) / TILE), (int)((dy + oy) / TILE)) != '~') dry = true;
+  }
+  CHECK(!dry, "patinho saiu da agua");
+
+  // gato: 9 carinhos enchem a vida e contam o segredo
+  resetAll();
+  lives = 1;
+  px = CAT_TX * TILE + 8; py = (CAT_TY + 1) * TILE + 10; facing = DIR_UP;
+  CHECK(boxFree(px, py), "posicao de teste do gato bloqueada");
+  for (int k = 0; k < CAT_PETS - 1; k++) { state = ST_PLAY; interactOrAttack(); }
+  CHECK(!(eggsMask & (1u << EGG_CAT)) && lives == 1, "gato contou antes dos 9");
+  interactOrAttack();
+  CHECK((eggsMask & (1u << EGG_CAT)) && lives == maxLives, "9 carinhos falharam");
+  CHECK(eggsTotal() == 1 && g_nvs["cryptbound/eggs"] == 1, "segredo do gato nao salvou");
+
+  // patinho: da ponte do Poco, olhando para cima
+  resetAll();
+  bool quack = false;
+  for (int k = 0; k < 40 && !quack; k++) {
+    g_fakeMs += 500;
+    float dx, dy;
+    duckPos(dx, dy);
+    px = dx; py = 32 * TILE + 8; facing = DIR_UP;
+    if (!boxFree(px, py)) continue;
+    state = ST_PLAY;
+    interactOrAttack();
+    quack = eggsMask & (1u << EGG_DUCK);
+  }
+  CHECK(quack, "patinho nao respondeu da ponte");
+
+  // lapides: dialogo e um segredo cada
+  resetAll();
+  for (int i = 0; i < 3; i++) {
+    px = TOMBS[i].tx * TILE + 8; py = (TOMBS[i].ty + 1) * TILE + 10; facing = DIR_UP;
+    CHECK(boxFree(px, py), "posicao de teste da lapide %d bloqueada", i);
+    state = ST_PLAY;
+    interactOrAttack();
+    CHECK(state == ST_DIALOG && dlgLines == TOMBS[i].lines, "lapide %d nao falou", i);
+    CHECK(eggsMask & (1u << (EGG_TOMB0 + i)), "lapide %d nao contou", i);
+  }
+
+  // modo festa: segurar B 3s no menu liga, de novo desliga; menu nao anda
+  resetAll();
+  setup();
+  state = ST_MENU; menuSel = 2;
+  M5.BtnB.pressed = true;
+  for (int f = 0; f < 240; f++) { g_fakeMs += 16; loop(); }
+  M5.BtnB.pressed = false;
+  g_fakeMs += 16; loop();
+  CHECK(partyMode && (eggsMask & (1u << EGG_PARTY)), "modo festa nao ligou");
+  CHECK(menuSel == 2, "segurar B mudou a opcao do menu (%d)", menuSel);
+  CHECK(g_nvs["cryptbound/party"] == 1, "modo festa nao salvou");
+  M5.BtnB.pressed = true;
+  for (int f = 0; f < 240; f++) { g_fakeMs += 16; loop(); }
+  M5.BtnB.pressed = false;
+  g_fakeMs += 16; loop();
+  CHECK(!partyMode, "modo festa nao desligou");
+  resetProgress();
+  CHECK(eggsMask == 0, "novo jogo nao zerou os segredos");
+
+  // danca: 12s parada no jogo
+  resetAll();
+  placeAtZone(0);
+  state = ST_PLAY;
+  lastInputMs = g_fakeMs;
+  updatePlay();
+  CHECK(!velaDancing(), "danca cedo demais");
+  g_fakeMs += DANCE_AFTER_MS + 10;
+  updatePlay();
+  CHECK(velaDancing() && (eggsMask & (1u << EGG_DANCE)), "a Vela nao dancou");
+
+  // 13a morte
+  deaths = 13;
+  CHECK(std::strstr(deathSub(), "nome") != nullptr, "mensagem da 13a morte");
+  deaths = 2;
+  CHECK(std::strstr(deathSub(), "nome") == nullptr, "mensagem de morte normal");
 }
 
 static void pressA() {
@@ -572,6 +683,7 @@ int main() {
   testChestsCheckpointsPickups();
   testWebController();
   testStory();
+  testEggs();
   testSimulation();
   std::printf("\n%d verificacoes ok, %d falhas\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

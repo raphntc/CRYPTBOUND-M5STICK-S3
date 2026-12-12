@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.5.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.6.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -56,6 +56,9 @@
 //  mundo 64x48 com Catacumbas e Ossuario, alavanca e portao-
 //  atalho; prologo, 6 Memorias do Sineiro, cenas nas chaves,
 //  Coveiro e Eco, epilogo; mapa que rola com legenda.
+//
+//  v0.6.0 (segredos): 7 easter eggs contados no Diario (gato,
+//  patinho, lapides falantes, modo festa, a Vela dancando).
 // ============================================================
 
 #include <M5Unified.h>
@@ -338,6 +341,36 @@ static const Script SC_LEVER = SCRIPT("ALAVANCA", TALE_LEVER);
 
 // alavanca das catacumbas (tile 'L')
 static const int8_t LEVER_TX = 1, LEVER_TY = 43;
+
+// ---------- Segredos (v0.6.0): easter eggs ----------
+// 7 segredos contados no Diario. Nenhum e necessario para terminar.
+static const int N_EGGS = 7;
+enum EggId { EGG_CAT, EGG_DUCK, EGG_TOMB0, EGG_TOMB1, EGG_TOMB2,
+             EGG_PARTY, EGG_DANCE };
+static const int8_t CAT_TX = 34, CAT_TY = 2;   // Fuligem, na Biblioteca
+static const int CAT_PETS = 9;                 // nove vidas, nove carinhos
+// patinho de borracha: boia no lago oeste do Poco (centro em px)
+static const float DUCK_CX = 29.5f * 16 + 8, DUCK_CY = 30 * 16 + 8;
+static const unsigned long DANCE_AFTER_MS = 12000;  // Vela parada danca
+static const unsigned long PARTY_HOLD_MS = 3000;    // segurar B no menu
+// lapides falantes (tiles 't' do mapa)
+static const SignDef TOMBS[3] = {
+  {4, 22, "LAPIDE",
+   {"\"Aqui jaz Bartolomeu, que disse:",
+    "'e so um fantasminha,",
+    "ele nao morde.'\"",
+    "(Mordia.)"}},
+  {13, 32, "LAPIDE",
+   {"\"Aqui jaz o ultimo bug",
+    "que travava a Vela.",
+    "Que nunca mais acorde.\"",
+    "- assinado: os testes"}},
+  {41, 23, "LAPIDE",
+   {"\"Aqui jaz ninguem.",
+    "Esta lapide so queria",
+    "fazer parte da turma.\"",
+    ":)"}},
+};
 // memorias do Sineiro: paginas espalhadas pelo mundo (lore em ordem)
 struct PageDef { int8_t tx, ty; const char* title; const char* lines[4]; };
 static const PageDef PAGES[N_PAGES] = {
@@ -509,6 +542,11 @@ static const Script* cutScript = nullptr;   // cena em exibicao
 static bool cutPrologue = false;            // prologo antes do capitulo 1
 static uint8_t pagesMask = 0;               // memorias do Sineiro lidas
 static bool gateOpen = false;               // atalho catacumbas -> cemiterio
+static uint8_t eggsMask = 0;                // segredos achados (v0.6.0)
+static bool partyMode = false;              // modo festa (segredo do menu)
+static uint8_t catPets = 0;                 // carinhos no Fuligem
+static unsigned long menuBHoldMs = 0;       // segurando B no menu
+static bool menuBHoldDone = false;
 // dialogo generico (NPC, placa, memoria, cenas curtas)
 static const char* dlgTitle = nullptr;
 static const char* const* dlgLines = nullptr;
@@ -1020,7 +1058,7 @@ static const SongDef SONGS[SONG_COUNT] = {
   {EV_FAN_DEATH, 5, 320, 16, false},  // FAN_DEATH
   {EV_FAN_BOSS, 10, 180, 16, false},  // FAN_BOSS
 };
-enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_COUNT };
+enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_COUNT };
 static const SfxNote SFXN_STEP_A[] = {{0,147,45,1}};
 static const SfxNote SFXN_STEP_B[] = {{0,131,45,1}};
 static const SfxNote SFXN_TURN[] = {{0,440,35,1},{35,587,45,1}};
@@ -1046,6 +1084,9 @@ static const SfxNote SFXN_NOVA[] = {{0,1175,40,1},{30,880,40,6},{60,698,50,1},{1
 static const SfxNote SFXN_BOSS_WINDUP[] = {{0,73,160,1},{0,104,160,6},{180,73,200,1},{180,104,200,6}};
 static const SfxNote SFXN_BELL[] = {{0,294,900,6},{0,440,900,1},{1000,294,900,6},{1000,370,900,1},{2000,294,1200,6},{2000,440,1200,1}};
 static const SfxNote SFXN_CONFIRM_WIPE[] = {{0,294,80,1},{100,294,80,1}};
+static const SfxNote SFXN_QUACK[] = {{0,932,40,1},{40,698,90,1},{40,466,90,6}};
+static const SfxNote SFXN_PURR[] = {{0,147,90,1},{110,147,90,1},{220,165,120,1}};
+static const SfxNote SFXN_PARTY[] = {{0,587,60,1},{60,740,60,1},{120,880,60,1},{180,1175,160,6},{180,1480,160,1}};
 static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_STEP_A, 1, 45},  // STEP_A
   {SFXN_STEP_B, 1, 45},  // STEP_B
@@ -1072,6 +1113,9 @@ static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_BOSS_WINDUP, 4, 380},  // BOSS_WINDUP
   {SFXN_BELL, 6, 3200},  // BELL
   {SFXN_CONFIRM_WIPE, 2, 180},  // CONFIRM_WIPE
+  {SFXN_QUACK, 3, 130},  // QUACK
+  {SFXN_PURR, 3, 340},  // PURR
+  {SFXN_PARTY, 5, 340},  // PARTY
 };
 // [MUSIC-TABLES-END]
 
@@ -1229,6 +1273,8 @@ static void saveProgress() {
   prefs.putBool("truend", finishedTrue);
   // v0.5.0 (mesma versao 3: chaves novas tem padrao seguro)
   prefs.putUChar("pages", pagesMask);
+  prefs.putUChar("eggs", eggsMask);
+  prefs.putBool("party", partyMode);
   prefs.putBool("gate", gateOpen);
   prefs.end();
 }
@@ -1264,11 +1310,13 @@ static void loadProgress() {
     finishedTrue = prefs.getBool("truend", false);
     pagesMask = prefs.getUChar("pages", 0) & ((1u << N_PAGES) - 1);
     gateOpen = prefs.getBool("gate", false);
+    eggsMask = prefs.getUChar("eggs", 0) & ((1u << N_EGGS) - 1);
+    partyMode = prefs.getBool("party", false);
   } else {  // v0.3 ou antes: o som ON/OFF vira volume medio/mudo
     volumeLvl = soundOn ? 2 : 0;
     chestsMask = 0; hasBoot = false; maxLives = 3;
     deaths = 0; playSeconds = 0; cpX = cpY = -1; finishedTrue = false;
-    pagesMask = 0; gateOpen = false;
+    pagesMask = 0; gateOpen = false; eggsMask = 0; partyMode = false;
   }
   prefs.end();
   if (unlockedZone >= N_ZONES) unlockedZone = N_ZONES - 1;
@@ -1289,11 +1337,21 @@ static void resetProgress() {  // novo jogo: zera tudo menos som/Wi-Fi
   deaths = 0; playSeconds = 0; playAccumMs = 0;
   cpX = cpY = -1; cpCandleTx = cpCandleTy = -1;
   pagesMask = 0; gateOpen = false;
+  eggsMask = 0; catPets = 0;   // o modo festa fica (e uma preferencia)
 }
 static int pagesTotal() {
   int n = 0;
   for (int i = 0; i < N_PAGES; i++) if (pagesMask & (1u << i)) n++;
   return n;
+}
+static int eggsTotal() {
+  int n = 0;
+  for (int i = 0; i < N_EGGS; i++) if (eggsMask & (1u << i)) n++;
+  return n;
+}
+static void duckPos(float& x, float& y) {  // deriva devagar no lago
+  x = DUCK_CX + sinf(millis() / 1700.0f) * 20.0f;
+  y = DUCK_CY + sinf(millis() / 1100.0f) * 6.0f;
 }
 // abre a caixa de dialogo com um bloco de falas (NPC, placa, memoria...)
 static void openDialog(const char* title, const char* const* lines,
@@ -1324,6 +1382,19 @@ static void showToast(const char* msg) {
   strncpy(toast, msg, sizeof(toast) - 1);
   toast[sizeof(toast) - 1] = 0;
   toastUntil = millis() + 2400;
+}
+// segredo achado: fanfarra na 1a vez, salva e mostra o aviso
+static void findEgg(int id, const char* msg) {
+  if (!(eggsMask & (1u << id))) {
+    eggsMask |= (1u << id);
+    playFanfare(SONG_FAN_SECRET);
+    saveProgress();
+    char buf[44];
+    snprintf(buf, sizeof(buf), "Segredo %d/%d: %s", eggsTotal(), N_EGGS, msg);
+    showToast(buf);
+  } else {
+    showToast(msg);
+  }
 }
 
 // ---------- Mundo: tiles, colisao, regioes ----------
@@ -2044,6 +2115,16 @@ static void drawGhostTop(int x, int y, bool guardian, float seed,
     gfx.drawFastHLine(x - 3, y + 8, 7, gd);
     gfx.drawLine(x, y + 4, x + 1, y + 7, C_BLACK);
   }
+  if (partyMode && !guardian) {  // segredo: chapeuzinho de festa
+    static const uint16_t HAT[3] = {RGB565(200, 60, 120), RGB565(70, 150, 210),
+                                    RGB565(230, 200, 60)};
+    uint16_t hc = HAT[(int)(seed * 3) % 3];
+    int hx = x + 2, hy = y - r - 1;
+    gfx.fillTriangle(hx - 5, hy + 2, hx + 5, hy + 2, hx + 1, hy - 9, C_OUTLINE);
+    gfx.fillTriangle(hx - 4, hy + 1, hx + 4, hy + 1, hx + 1, hy - 8, hc);
+    gfx.drawLine(hx - 2, hy - 2, hx + 3, hy - 4, C_BONE);   // listra
+    gfx.fillCircle(hx + 1, hy - 9, 1, C_BONE);              // pompom
+  }
   if (fx == 3 && (millis() / 200 + (int)seed) % 3 == 0)  // gotas de sangue
     gfx.drawPixel(x - 3, y + r + 5, C_BLOOD);
   if (fx == 2) {  // atordoado: estrelinhas girando
@@ -2179,6 +2260,54 @@ static void drawKeyItem(int x, int y, int k = 1) {
   if ((millis() / 350) % 4 == 0) gfx.drawPixel(x - 6, y - 2, C_BONE);  // brilho
 }
 
+// segredo: Fuligem, o gato preto que dorme na Biblioteca
+static void drawCat(int x, int y, bool awake) {
+  const uint16_t fur = RGB565(20, 20, 24), furHi = RGB565(52, 52, 60);
+  gfx.fillEllipse(x, y + 1, 8, 2, RGB565(6, 7, 8));
+  int breath = (int)((millis() / 600) % 2);
+  gfx.fillEllipse(x, y - 3, 8, 4 + breath, C_OUTLINE);       // corpo enrolado
+  gfx.fillEllipse(x, y - 3, 7, 3 + breath, fur);
+  gfx.drawArc(x, y - 3, 6, 5, 200, 300, furHi);
+  gfx.drawLine(x + 6, y - 1, x + 2, y + 1, fur);              // rabo em volta
+  gfx.drawLine(x + 2, y + 1, x - 4, y, fur);
+  int hx = x - 5, hy = y - 6;
+  gfx.fillCircle(hx, hy, 4, C_OUTLINE);                       // cabeca
+  gfx.fillCircle(hx, hy, 3, fur);
+  gfx.fillTriangle(hx - 4, hy - 1, hx - 2, hy - 3, hx - 4, hy - 6, fur);  // orelhas
+  gfx.fillTriangle(hx + 1, hy - 3, hx + 3, hy - 1, hx + 3, hy - 6, fur);
+  gfx.drawPixel(hx - 3, hy - 4, RGB565(120, 60, 70));
+  if (awake) {  // olhos amarelos piscando devagar
+    bool blink = (millis() / 150) % 20 == 0;
+    uint16_t ey = blink ? fur : RGB565(230, 200, 60);
+    gfx.drawPixel(hx - 1, hy, ey);
+    gfx.drawPixel(hx + 2, hy, ey);
+  } else {      // dormindo: olhinhos fechados e "z" subindo
+    gfx.drawFastHLine(hx - 2, hy, 2, C_BONE_D);
+    gfx.drawFastHLine(hx + 1, hy, 2, C_BONE_D);
+    int zt = (int)((millis() / 400) % 6);
+    if (hy - 7 - zt * 2 < 4 || hx < 10 || hx > SCR_W - 4) return;  // fora da tela
+    gfx.setTextDatum(middle_center);
+    gfx.setTextSize(1);
+    gfx.setTextColor(C_BONE_D);
+    gfx.drawString("z", hx - 4 - zt / 2, hy - 7 - zt * 2);
+  }
+}
+
+// segredo: patinho de borracha boiando no Poco
+static void drawDuck(int x, int y) {
+  int bob = (int)((millis() / 500) % 2);
+  y += bob;
+  gfx.drawEllipse(x, y + 3, 8, 2, RGB565(70, 96, 102));       // ondinha
+  gfx.fillEllipse(x, y, 6, 4, C_OUTLINE);
+  gfx.fillEllipse(x, y, 5, 3, RGB565(236, 196, 52));          // corpo
+  gfx.fillEllipse(x + 3, y + 1, 2, 2, RGB565(200, 160, 36));
+  gfx.fillCircle(x - 3, y - 4, 3, C_OUTLINE);
+  gfx.fillCircle(x - 3, y - 4, 2, RGB565(236, 196, 52));      // cabeca
+  gfx.fillTriangle(x - 8, y - 3, x - 5, y - 5, x - 5, y - 2,
+                   RGB565(230, 120, 40));                     // bico
+  gfx.drawPixel(x - 3, y - 5, C_BLACK);                       // olho
+}
+
 // memoria do Sineiro: pergaminho enrolado com fita vermelha
 static void drawPageItem(int x, int y, float seed) {
   int bob = (int)(sinf(millis() / 320.0f + seed) * 2.0f);
@@ -2298,7 +2427,14 @@ static void drawMenu() {
   gfx.drawString("CRYPTBOUND", 120, 24);
   gfx.setTextSize(1);
   gfx.setTextColor(C_FLAME);
-  gfx.drawString("Souls of the Hollow Crypt", 120, 40);
+  if (partyMode) {  // segredo: o subtitulo pisca em cores de festa
+    static const uint16_t PC[3] = {RGB565(200, 60, 120), RGB565(70, 150, 210),
+                                   RGB565(230, 200, 60)};
+    gfx.setTextColor(PC[(millis() / 250) % 3]);
+    gfx.drawString("~ modo festa ~", 120, 40);
+  } else {
+    gfx.drawString("Souls of the Hollow Crypt", 120, 40);
+  }
   gfx.fillRoundRect(58, 48, 124, 78, 7, RGB565(6, 7, 8));
   gfx.drawRoundRect(58, 48, 124, 78, 7, RGB565(58, 60, 58));
   static const char* VOL_NAMES[4] = {"mudo", "baixo", "medio", "alto"};
@@ -2576,7 +2712,9 @@ static void drawChapters() {
     if (sel) gfx.fillRoundRect(24, y - 9, 192, 18, 5, RGB565(62, 17, 21));
     gfx.setTextColor(locked ? RGB565(82, 82, 78) : (sel ? C_BONE : C_MUTED));
     char buf[52];
-    snprintf(buf, sizeof(buf), "%s%s", ZONE_TITLE[i], locked ? " [trancado]" : "");
+    // trancado: so o numero (o titulo inteiro + aviso nao cabe na tela)
+    if (locked) snprintf(buf, sizeof(buf), "Capitulo %d  [trancado]", i + 1);
+    else snprintf(buf, sizeof(buf), "%s", ZONE_TITLE[i]);
     gfx.drawString(buf, 120, y);
   }
   gfx.setTextColor(C_BONE);
@@ -2860,8 +2998,8 @@ static void drawDiary() {
            (keysMask & 1) + ((keysMask >> 1) & 1), chestsTotal(), N_CHESTS);
   gfx.setTextColor(C_FLAME);
   gfx.drawString(buf, 14, 42);
-  snprintf(buf, sizeof(buf), "Vida max %d   Bota de osso: %s",
-           maxLives, hasBoot ? "sim" : "nao");
+  snprintf(buf, sizeof(buf), "Vida max %d  Bota %s  Segredos %d/%d",
+           maxLives, hasBoot ? "sim" : "nao", eggsTotal(), N_EGGS);
   gfx.setTextColor(C_BONE_D);
   gfx.drawString(buf, 14, 53);
   uint32_t t = playSeconds;
@@ -2939,6 +3077,9 @@ static bool guardianFightOn() {
   return g.alive && curRegion == 8;
 }
 
+static bool velaDancing() {  // segredo: parada 12s, a Vela danca sozinha
+  return state == ST_PLAY && millis() - lastInputMs > DANCE_AFTER_MS;
+}
 static void drawPlay() {
   followCam();
   // tremor de tela ao levar dano (so desloca a camera neste quadro)
@@ -2999,6 +3140,16 @@ static void drawPlay() {
     if (sx > -16 && sx < SCR_W + 16 && sy > -20 && sy < SCR_H + 16)
       drawSignPost(sx, sy);
   }
+  {  // segredos: Fuligem e o patinho
+    int sx = CAT_TX * TILE + 8 - (int)camX, sy = CAT_TY * TILE + 12 - (int)camY;
+    if (sx > -20 && sx < SCR_W + 20 && sy > -24 && sy < SCR_H + 16)
+      drawCat(sx, sy, catPets > 0);
+    float dx, dy;
+    duckPos(dx, dy);
+    sx = (int)dx - (int)camX; sy = (int)dy - (int)camY;
+    if (sx > -16 && sx < SCR_W + 16 && sy > -16 && sy < SCR_H + 16)
+      drawDuck(sx, sy);
+  }
   // entidades ordenadas por Y (quem esta mais ao sul desenha por cima)
   struct Ent { uint8_t kind; int8_t idx; float y; };
   Ent ents[1 + N_NPCS + MAX_GHOST];
@@ -3017,9 +3168,23 @@ static void drawPlay() {
   bool hurt = millis() < hurtUntil;
   for (int i = 0; i < n; i++) {
     if (ents[i].kind == 0) {
-      if (!hurt || (millis() / 90) % 2 == 0)
-        drawVela((int)px - (int)camX, (int)py - (int)camY,
-                 facing, walkingNow, hurt);
+      if (!hurt || (millis() / 90) % 2 == 0) {
+        bool dance = velaDancing();
+        Dir d = dance ? (Dir)((millis() / 260) % 4) : facing;
+        int vx0 = (int)px - (int)camX, vy0 = (int)py - (int)camY;
+        drawVela(vx0, vy0 - (dance && (millis() / 130) % 2 ? 2 : 0), d,
+                 walkingNow || dance, hurt);
+        if (dance) {  // notinhas musicais subindo
+          for (int k = 0; k < 2; k++) {
+            int t = (int)((millis() / 60 + k * 14) % 28);
+            int nx = vx0 + (k ? 9 : -10) + (int)(sinf(t / 4.0f) * 2);
+            int ny = vy0 - 24 - t;
+            gfx.fillCircle(nx, ny, 1, C_GOLD);
+            gfx.drawFastVLine(nx + 1, ny - 5, 5, C_GOLD);
+            gfx.drawPixel(nx + 2, ny - 5, C_GOLD);
+          }
+        }
+      }
     } else if (ents[i].kind == 1) {
       int sx = NPCS[ents[i].idx].tx * TILE + 8 - (int)camX;
       int sy = NPCS[ents[i].idx].ty * TILE + 14 - (int)camY;
@@ -3131,6 +3296,10 @@ static void drawPlay() {
   }
 }
 
+static const char* deathSub() {
+  if (deaths == 13) return "A cripta ja sabe o seu nome.";  // segredo
+  return cpX > 0 ? "Voce renasce na ultima vela." : "Mas a cripta espera voce.";
+}
 static void drawMessage(const char* title, const char* sub, uint16_t col) {
   camX = px - SCR_W / 2; camY = py - SCR_H / 2; clampCam();
   drawWorld();
@@ -3271,6 +3440,11 @@ static void damageGhost(int i, bool fromNova) {
   g.alive = false;
   sfxPlay(SFX_GHOST_FREED);
   burst(g.x, g.y - 8, C_GHOST, 10);
+  if (partyMode) {  // segredo: confete
+    burst(g.x - 4, g.y - 12, RGB565(200, 60, 120), 5);
+    burst(g.x + 4, g.y - 12, RGB565(70, 150, 210), 5);
+    burst(g.x, g.y - 16, RGB565(230, 200, 60), 5);
+  }
   if (!fromNova) showToast("Fantasma libertado!");
   // as vezes deixa um coracao quando a Vela esta ferida
   if (lives < maxLives && ((millis() / 16 + i) % 3) == 0)
@@ -3290,6 +3464,13 @@ static bool nearestTarget(float& tx, float& ty) {
   for (int i = 0; i < N_SIGNS; i++)
     consider(SIGNS[i].tx * TILE + 8, SIGNS[i].ty * TILE + 12);
   if (!gateOpen) consider(LEVER_TX * TILE + 8, LEVER_TY * TILE + 8);
+  for (int i = 0; i < 3; i++) consider(TOMBS[i].tx * TILE + 8, TOMBS[i].ty * TILE + 8);
+  consider(CAT_TX * TILE + 8, CAT_TY * TILE + 10);
+  {
+    float dx, dy;
+    duckPos(dx, dy);
+    consider(dx, dy);
+  }
   for (int i = 0; i < N_CHESTS; i++)
     if (!(chestsMask & (1u << i)))
       consider(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 10);
@@ -3348,6 +3529,45 @@ static bool interactOrAttack() {
     if (dist2(frontX, frontY, nx, ny) < 20 * 20) {
       openDialog(SIGNS[i].title, SIGNS[i].lines, 4, C_GOLD, 0);
       sfxPlay(SFX_SIGN);
+      return true;
+    }
+  }
+  // segredos: lapides falantes, o gato e o patinho
+  for (int i = 0; i < 3; i++) {
+    float nx = TOMBS[i].tx * TILE + 8, ny = TOMBS[i].ty * TILE + 8;
+    if (dist2(frontX, frontY, nx, ny) < 16 * 16) {
+      openDialog(TOMBS[i].title, TOMBS[i].lines, 4, C_BONE_D, -4);
+      sfxPlay(SFX_SIGN);
+      findEgg(EGG_TOMB0 + i, "Lapide falante");
+      return true;
+    }
+  }
+  {
+    float cx = CAT_TX * TILE + 8, cy = CAT_TY * TILE + 10;
+    if (dist2(frontX, frontY, cx, cy) < 18 * 18 || dist2(px, py, cx, cy) < 16 * 16) {
+      sfxPlay(SFX_PURR);
+      burst(cx - 4, cy - 10, C_BLOOD, 3);  // coracaozinho
+      if (catPets < CAT_PETS) catPets++;
+      if (catPets == CAT_PETS && !(eggsMask & (1u << EGG_CAT))) {
+        lives = maxLives;                  // nove carinhos: vida cheia
+        findEgg(EGG_CAT, "Fuligem gostou de voce!");
+      } else if (catPets >= CAT_PETS) {
+        showToast("Fuligem ronrona alto");
+      } else {
+        char buf[32];
+        snprintf(buf, sizeof(buf), "Fuligem ronrona... %d/%d", catPets, CAT_PETS);
+        showToast(buf);
+      }
+      return true;
+    }
+  }
+  {
+    float dx, dy;
+    duckPos(dx, dy);
+    if (dist2(frontX, frontY, dx, dy) < 24 * 24 || dist2(px, py, dx, dy) < 34 * 34) {
+      sfxPlay(SFX_QUACK);
+      burst(dx, dy - 4, RGB565(70, 96, 102), 6);
+      findEgg(EGG_DUCK, "QUACK. Ele te julga.");
       return true;
     }
   }
@@ -3566,6 +3786,9 @@ static void checkCandles() {
 }
 
 static void updatePlay() {
+  // segredo: parada tempo bastante, a Vela danca sozinha
+  if (velaDancing() && !(eggsMask & (1u << EGG_DANCE)))
+    findEgg(EGG_DANCE, "A Vela danca sozinha");
   // mapa: START no celular ou segurar A+B
   if (inStart) { state = ST_MAP; sfxPlay(SFX_MAP); return; }
   if (heldA && heldB) {
@@ -3854,6 +4077,21 @@ void loop() {
       break;
 
     case ST_MENU:
+      // segredo: segurar BtnB 3s no menu liga/desliga o modo festa
+      if (heldB) {
+        if (!menuBHoldMs) menuBHoldMs = millis();
+        if (!menuBHoldDone && millis() - menuBHoldMs >= PARTY_HOLD_MS) {
+          menuBHoldDone = true;
+          partyMode = !partyMode;
+          menuSel = (menuSel + 5) % 6;   // desfaz o passo do toque em B
+          eggsMask |= (1u << EGG_PARTY);
+          sfxPlay(SFX_PARTY);
+          saveProgress();
+        }
+      } else {
+        menuBHoldMs = 0;
+        menuBHoldDone = false;
+      }
       if (inB || inDown) { menuSel = (menuSel + 1) % 6; sfxPlay(SFX_MENU_MOVE); newGameArmUntil = 0; }
       if (inUp) { menuSel = (menuSel + 5) % 6; sfxPlay(SFX_MENU_MOVE); newGameArmUntil = 0; }
       if (inA) {
@@ -3994,8 +4232,7 @@ void loop() {
       }
       if (state == ST_MAP) drawMap();
       else if (state == ST_DEAD)
-        drawMessage("A chama apagou...", cpX > 0 ? "Voce renasce na ultima vela."
-                                                 : "Mas a cripta espera voce.", C_BLOOD);
+        drawMessage("A chama apagou...", deathSub(), C_BLOOD);
       else if (state == ST_CUTSCENE) drawCutscene();
       else drawPlay();
       if (state == ST_DIALOG) drawCurrentDialog();
@@ -4003,8 +4240,7 @@ void loop() {
     }
 
     case ST_DEAD:
-      drawMessage("A chama apagou...", cpX > 0 ? "Voce renasce na ultima vela."
-                                               : "Mas a cripta espera voce.", C_BLOOD);
+      drawMessage("A chama apagou...", deathSub(), C_BLOOD);
       if (inA && millis() - stateMs > 600) respawn();
       break;
   }

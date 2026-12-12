@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.5.0-5c1218?style=for-the-badge" alt="Versão v0.5.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.6.0-5c1218?style=for-the-badge" alt="Versão v0.6.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <i>visão de cima · mundo aberto 64×48 tiles · 12 regiões · 3 capítulos · chefe com fases · 6 memórias · 2 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
+  <i>visão de cima · mundo aberto 64×48 tiles · 12 regiões · 3 capítulos · chefe com fases · 6 memórias · 7 segredos · 2 finais + epílogo · trilha sonora · controle pelo celular · arte 100% por código</i>
 </p>
 
 ## ▶ Assista: do loading ao menu
@@ -41,7 +41,13 @@ de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
 com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
 Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
-## ✨ Novidades da v0.5.0 — modelagem, história e mapa
+## 🥚 Novidade da v0.6.0 — segredos
+
+A cripta agora esconde **7 segredos** (easter eggs). Nenhum é necessário para terminar o
+jogo, mas o **Diário da Vela** conta quantos você já achou (`Segredos N/7`) e cada um toca a
+fanfarra de segredo na primeira vez. Veja as [pistas](#-segredos-easter-eggs) mais abaixo.
+
+## ✨ Da v0.5.0 — modelagem, história e mapa
 
 <table>
   <tr>
@@ -493,10 +499,68 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
   até a Vela. Regiões não visitadas ficam no escuro, e a região atual tem um contorno
   pulsando. A legenda mostra alma, chave, baú, memória, vela (ponto de renascer) e você,
   com os contadores de almas e memórias embaixo
-- **Diário da Vela** (BtnB no mapa): capítulo atual; almas, chaves e baús; vida máxima e
-  bota; tempo de jogo e mortes; regiões e memórias encontradas; e o **objetivo** do momento
+- **Diário da Vela** (BtnB no mapa): capítulo atual; almas, chaves e baús; vida máxima,
+  bota e segredos achados; tempo de jogo e mortes; regiões e memórias encontradas; e o **objetivo** do momento
 - **Memórias** (BtnB no diário): as 6 páginas do Sineiro, com as que faltam marcadas como
   vazias. BtnB passa para a próxima, A volta ao jogo
+
+<p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
+
+## 🥚 Segredos (easter eggs)
+
+Pistas, sem estragar a surpresa:
+
+- 🐈‍⬛ Alguém tira uma soneca entre os livros. Dizem que tem **nove** vidas...
+- 🦆 Nem tudo que boia no Poço das Almas é alma.
+- 🪦 Três lápides têm algo a dizer, se você chegar perto e apertar BtnA.
+- 🎉 No menu, quem **insiste** num botão acaba na festa.
+- 🕯️ Fique parado um tempinho. A Vela também se entedia.
+- 💀 E morrer muitas vezes tem um prêmio de consolação (este não conta no Diário).
+
+<details>
+<summary><b>🗝️ Onde está cada segredo (spoiler)</b></summary>
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/segredo-gato.png" alt="Fuligem, o gato preto, acordado na Biblioteca Morta" width="100%"><br>
+      <sub><b>Fuligem</b> — gato preto dormindo no canto nordeste da Biblioteca Morta.
+      Faça <b>9 carinhos</b> (BtnA) e ele enche a sua vida</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/segredo-patinho.png" alt="Patinho de borracha boiando no Poço das Almas" width="100%"><br>
+      <sub><b>Patinho de borracha</b> — boia no lago oeste do Poço. Aperte BtnA da ponte: <i>QUACK</i></sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/segredo-lapide.png" alt="Lápide falante no Cemitério" width="100%"><br>
+      <sub><b>Lápides falantes</b> — uma no Cemitério (perto do Coveiro), uma no sul do
+      Cemitério e uma na Praça das Velas. Cada uma conta como um segredo</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/segredo-festa-menu.png" alt="Menu no modo festa" width="100%"><br>
+      <sub><b>Modo festa</b> — no menu, <b>segure BtnB por 3 segundos</b> (ou B no celular).
+      Segure de novo para desligar. Fica salvo</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/segredo-festa.png" alt="Fantasmas com chapéu de festa" width="100%"><br>
+      <sub>No modo festa, os fantasmas usam <b>chapéu de festa</b> e soltam <b>confete</b> ao serem libertados</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/segredo-danca.png" alt="A Vela dançando sozinha com notas musicais" width="100%"><br>
+      <sub><b>A Vela dança</b> — fique <b>12 segundos</b> sem apertar nada durante o jogo</sub>
+    </td>
+  </tr>
+</table>
+
+- 💀 Na **13ª morte**, a mensagem da tela de morte muda.
+- Os segredos achados ficam no save; **Novo jogo** zera a contagem, mas o modo festa continua
+  como você deixou (é uma preferência, como o volume).
+
+</details>
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
@@ -579,11 +643,11 @@ As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
 
 O progresso fica na memória interna do M5StickS3 (NVS), sem cartão:
 
-- **Quando salva**: ao pegar alma, chave, baú ou memória, ao acender um checkpoint, ao puxar
+- **Quando salva**: ao pegar alma, chave, baú, memória ou segredo, ao acender um checkpoint, ao puxar
   a alavanca, ao entrar numa região nova ou num capítulo, ao renascer, nos finais, ao mudar
   volume ou Wi-Fi, e a cada 2 minutos de jogo
 - **O que salva**: posição exata e direção da Vela, almas, chaves, baús, memórias, portão
-  do atalho, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
+  do atalho, segredos, modo festa, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
   tempo de jogo, mortes, volume e Wi-Fi
 - **Saves antigos**: os das versões 0.1 a 0.4 continuam valendo. O jogo migra o que existe
   e começa do zero só o que é novo. Valores corrompidos são corrigidos ao carregar
@@ -621,7 +685,8 @@ região e do altar seguindo a ordem das chaves, save v3 e migração de saves an
 (e saves corrompidos), ordem das tabelas da trilha, combate e mira automática, ataque
 carregado, as fases do Guardião (sem nunca sair do trono), baús, checkpoints, corações,
 o protocolo do controle web (batimento, pacotes atrasados), a história (prólogo → capítulo 1,
-memórias, alavanca e portão, epílogo, Catacumbas só com a chave de pedra) e ~60 mil quadros do `loop()`
+memórias, alavanca e portão, epílogo, Catacumbas só com a chave de pedra), os 7 segredos
+(o patinho nunca sai da água) e ~60 mil quadros do `loop()`
 com entradas aleatórias — além de medir **todo texto desenhado** para pegar frases que
 vazariam da tela de 240×135. Roda no CI com AddressSanitizer/UBSan.
 CI verde não é teste no aparelho: brilho, som e desempenho reais só no M5StickS3.

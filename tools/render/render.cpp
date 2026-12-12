@@ -75,6 +75,8 @@ static void play(float tx, float ty, Dir dir, int souls, uint8_t keys) {
   toastUntil = 0; hurtUntil = 0; shakeUntil = 0; swingUntil = 0; novaUntil = 0;
   for (int i = 0; i < MAX_PART; i++) parts[i].life = 0;
   state = ST_PLAY;
+  lastInputMs = g_fakeMs;   // ninguem parado: a Vela so danca quando pedimos
+  partyMode = false; catPets = 0;
   gfxp = &canvas;
 }
 static void toastNow(const char* msg) {
@@ -166,6 +168,54 @@ static void renderGameplay() {
   openDialog(NPCS[4].name, npcLines(4), 4, C_FLAME, 8);
   drawPlay(); drawCurrentDialog();
   shot("eco");
+}
+
+// segredos (easter eggs)
+static void renderEggs() {
+  // Fuligem acordado na Biblioteca
+  g_fakeMs = 130000;
+  play(32, 3, DIR_RIGHT, 6, 1);
+  catPets = 4;
+  toastNow("Fuligem ronrona... 4/9");
+  camX = 31 * TILE - SCR_W / 2; camY = 4 * TILE - SCR_H / 2; clampCam();
+  drawPlay();
+  shot("segredo-gato");
+  // patinho no Poco, Vela na ponte
+  g_fakeMs = 141000;
+  play(30, 31.6f, DIR_UP, 7, 1);
+  eggsMask = 1u << EGG_CAT;
+  toastNow("Segredo 2/7: QUACK. Ele te julga.");
+  drawPlay();
+  shot("segredo-patinho");
+  // lapide falante no Cemiterio
+  g_fakeMs = 152000;
+  play(5.4f, 22.1f, DIR_LEFT, 2, 0);
+  camY -= 10; clampCam();
+  openDialog(TOMBS[0].title, TOMBS[0].lines, 4, C_BONE_D, -4);
+  dialogLine = 0;
+  drawPlay(); drawCurrentDialog();
+  shot("segredo-lapide");
+  // modo festa: no menu e na praca
+  resetProgress();
+  partyMode = true;
+  g_fakeMs = 163000;
+  state = ST_MENU; stateMs = g_fakeMs - 3600; menuSel = 0;
+  drawMenu();
+  shot("segredo-festa-menu");
+  g_fakeMs = 174000;
+  play(33, 20, DIR_RIGHT, 6, 1);
+  partyMode = true;
+  ghosts[2].x = 31 * TILE; ghosts[2].y = 21 * TILE;
+  ghosts[3].x = 37 * TILE; ghosts[3].y = 19 * TILE + 4;
+  drawPlay();
+  shot("segredo-festa");
+  partyMode = false;
+  // a Vela dancando sozinha no Salao das Velas
+  g_fakeMs = 185000;
+  play(16, 19, DIR_DOWN, 3, 0);
+  lastInputMs = g_fakeMs - DANCE_AFTER_MS - 5000;
+  drawPlay();
+  shot("segredo-danca");
 }
 
 static void renderGif() {
@@ -349,6 +399,8 @@ static void renderCards() {
     {"chave-pedra", [] { drawKeyItem(26, 36, 0); }},
     {"chave-silencio", [] { drawKeyItem(26, 36, 1); }},
     {"memoria", [] { drawPageItem(28, 36, 0.0f); }},
+    {"gato", [] { drawCat(30, 38, true); }},
+    {"patinho", [] { gfx.fillRect(4, 20, 48, 28, C_WATER); drawDuck(28, 34); }},
     {"porta", [] { keysMask = 0; cardTiles(21, 20); }},
     {"altar", [] { cardTiles(60, 20); }},
     {"espinhos", [] { cardTiles(8, 19); }},
@@ -410,6 +462,7 @@ int main(int argc, char** argv) {
   } else {
     renderRegions();
     renderGameplay();
+    renderEggs();
     renderGif();
     renderMenus();
     renderCutscenes();
