@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.8.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.9.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -70,6 +70,10 @@
 //  ligam cada lugar ao seu reflexo; placas e nomes do Avesso se leem ao
 //  contrario; olhos piscam no escuro; e o Mudo, tudo o que o sino nao
 //  disse, caca a Vela atravessando paredes depois do primeiro dobre.
+//  v0.9.0: capa de cinzas (dash: andando + BtnA, ou BtnB com o
+//  direcional), morcegos de cripta em senoide sobre a agua e nas
+//  Catacumbas, poeira e morcegos ao fundo, a noite clareia conforme
+//  as almas voltam, e o Diario mostra o fps medido no aparelho.
 // ============================================================
 
 #include <M5Unified.h>
@@ -129,7 +133,7 @@ static const int N_SIGNS = 8;      // v0.8.0: +3 placas do Avesso
 static const int N_PAGES = 6;      // memorias do Sineiro (v0.5.0)
 static const int MAX_PART = 48;
 static const int MAX_PICKUP = 4;
-static const int N_CHESTS = 3;
+static const int N_CHESTS = 4;   // v0.9.0: +capa de cinzas
 static const int MAX_LIVES = 5;
 static const float WALK_V = 1.55f;
 static const float BOOT_V = 1.95f;          // com a bota de osso
@@ -139,7 +143,7 @@ static const unsigned long DIM_AFTER_MS = 45000;
 // modos do Guardiao
 enum { GM_FLOAT = 0, GM_WINDUP = 1, GM_DASH = 2, GM_STUN = 3 };
 // recompensas dos baus
-enum { RW_HEART = 0, RW_BOOT = 1 };
+enum { RW_HEART = 0, RW_BOOT = 1, RW_CAPE = 2 };
 
 #define RGB565(r, g, b) \
   ((uint16_t)(((r) & 0xF8) << 8 | ((g) & 0xFC) << 3 | ((b) >> 3)))
@@ -615,7 +619,24 @@ static const ChestDef CHESTS[N_CHESTS] = {
   {20, 7,  RW_HEART, "Coracao extra! Vida maxima +1"},
   {19, 37, RW_BOOT,  "Bota de osso! Voce anda mais rapido"},
   {53, 37, RW_HEART, "Coracao extra! Vida maxima +1"},
+  // v0.9.0: o ultimo bau (indice 3) guarda a capa; o bit dele no save
+  // e a propria capa (nenhuma chave nova)
+  {30, 44, RW_CAPE,  "Capa de cinzas! Andando + A: dash"},
 };
+static const int CAPE_CHEST = 3;
+// dash da capa (v0.9.0): rapido, curto, sem dano; depois esfria um pouco
+static const unsigned long DASH_MS = 170, DASH_COOL_MS = 650;
+static const float DASH_V = 4.2f;
+// morcegos de cripta (v0.9.0): vao e voltam em senoide; nao ligam para
+// agua nem parede baixa; um golpe derruba, voltam depois de um tempo
+static const int N_BATS = 4;
+struct BatDef { int8_t x0, x1, y; };
+static const BatDef BATS[N_BATS] = {
+  {27, 41, 29}, {27, 41, 35},   // sobre o lago do Poco
+  {4, 31, 42},                  // nas Catacumbas
+  {36, 61, 41},                 // no Ossuario
+};
+static const unsigned long BAT_RESPAWN_MS = 25000;
 // fantasmas: tile de origem (10 errantes; o 11o e o Guardiao, no trono;
 // os 2 ultimos sao invocados pelo Guardiao e nascem perto dele)
 static const int8_t GHOST_HOME[N_WANDER + 1][2] = {
@@ -669,12 +690,20 @@ static float stepDx = 0, stepDy = 0;        // passo da Vela (os Reflexos espelh
 static bool inAvesso();                     // (definida junto do mapa)
 static bool boxFree(float cx, float cy);
 static void hitMudo(float fromX, float fromY, bool nova);
+static bool hitBats(float fx, float fy, float r);
 static uint16_t avVisitedMask = 0;          // reflexos ja visitados (v0.8.0)
 static int8_t curAvRegion = -1;             // reflexo onde a Vela esta
 // o Mudo (v0.8.0): nao e um fantasma comum, tem estado proprio
 static float mudoX = -1, mudoY = -1;
 static bool mudoOn = false;                 // ja apareceu desde que a Vela chegou
 static unsigned long mudoStunUntil = 0, mudoGoneUntil = 0, mudoBeatMs = 0;
+// v0.9.0
+static unsigned long dashUntil = 0, dashReadyMs = 0;
+static float dashDx = 0, dashDy = 0;
+struct Bat { float x, y, dir, ph; bool alive; unsigned long respawnAt; };
+static Bat bats[N_BATS];
+static uint16_t fpsShown = 0, frameWorkMs = 0;   // medidos no aparelho
+static bool hasCape() { return chestsMask & (1u << CAPE_CHEST); }
 // dialogo generico (NPC, placa, memoria, cenas curtas)
 static const char* dlgTitle = nullptr;
 static const char* const* dlgLines = nullptr;
@@ -1207,7 +1236,7 @@ static const SongDef SONGS[SONG_COUNT] = {
   {EV_FAN_DEATH, 5, 320, 16, false},  // FAN_DEATH
   {EV_FAN_BOSS, 10, 180, 16, false},  // FAN_BOSS
 };
-enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_PORTAL, SFX_DOBRE, SFX_HEARTBEAT, SFX_MUDO, SFX_COUNT };
+enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_PORTAL, SFX_DOBRE, SFX_HEARTBEAT, SFX_MUDO, SFX_DASH, SFX_BAT, SFX_COUNT };
 static const SfxNote SFXN_STEP_A[] = {{0,147,45,1}};
 static const SfxNote SFXN_STEP_B[] = {{0,131,45,1}};
 static const SfxNote SFXN_TURN[] = {{0,440,35,1},{35,587,45,1}};
@@ -1240,6 +1269,8 @@ static const SfxNote SFXN_PORTAL[] = {{0,1175,70,1},{60,831,70,6},{120,587,70,1}
 static const SfxNote SFXN_DOBRE[] = {{0,294,500,6},{0,440,500,1},{40,587,380,1}};
 static const SfxNote SFXN_HEARTBEAT[] = {{0,73,70,1},{150,73,90,1}};
 static const SfxNote SFXN_MUDO[] = {{0,104,420,1},{0,110,420,6},{200,73,500,1}};
+static const SfxNote SFXN_DASH[] = {{0,440,30,1},{25,587,30,1},{50,880,60,6}};
+static const SfxNote SFXN_BAT[] = {{0,1319,30,1},{40,1047,30,1},{80,784,60,6}};
 static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_STEP_A, 1, 45},  // STEP_A
   {SFXN_STEP_B, 1, 45},  // STEP_B
@@ -1273,6 +1304,8 @@ static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_DOBRE, 3, 500},  // DOBRE
   {SFXN_HEARTBEAT, 2, 240},  // HEARTBEAT
   {SFXN_MUDO, 3, 700},  // MUDO
+  {SFXN_DASH, 3, 110},  // DASH
+  {SFXN_BAT, 3, 140},  // BAT
 };
 // [MUSIC-TABLES-END]
 
@@ -1694,6 +1727,15 @@ static void resetGhosts() {
     g.invulnUntil = 0;
   }
   for (int i = 0; i < MAX_PICKUP; i++) pickups[i].active = false;
+  for (int i = 0; i < N_BATS; i++) {   // morcegos (v0.9.0)
+    Bat& b = bats[i];
+    b.x = (BATS[i].x0 + (BATS[i].x1 - BATS[i].x0) * (i % 2 ? 0.7f : 0.3f)) * TILE + 8;
+    b.y = BATS[i].y * TILE + 8;
+    b.dir = i % 2 ? -1.0f : 1.0f;
+    b.ph = i * 1.7f;
+    b.alive = true;
+    b.respawnAt = 0;
+  }
 }
 static void placeAtZone(uint8_t z) {
   px = ZONE_SPAWN[z][0] * TILE + TILE / 2;
@@ -2281,13 +2323,92 @@ static void drawAtmosphere() {
       gfx.drawPixel(SCR_W - 7, y + 1, ink);
     }
   }
-  // nevoa rasteira derivando devagar junto ao chao das bordas
+  // v0.9.0: a noite clareia conforme as almas voltam. Com poucas almas
+  // a escuridao avanca mais das bordas; com todas, quase nao ha
+  int souls = flamesTotal();
+  int dark = inAvesso() ? 0 : TOTAL_FLAMES - souls;    // 0..14
+  // cantos: quanto menos almas, mais a escuridao come a tela
+  int cs = 26 + dark * 34 / TOTAL_FLAMES, solid = cs * 2 / 3;
+  if (dark) {
+    gfx.fillTriangle(0, 0, solid, 0, 0, solid * 2 / 3, ink);
+    gfx.fillTriangle(SCR_W, 0, SCR_W - solid, 0, SCR_W, solid * 2 / 3, ink);
+    gfx.fillTriangle(0, SCR_H, solid, SCR_H, 0, SCR_H - solid * 2 / 3, ink);
+    gfx.fillTriangle(SCR_W, SCR_H, SCR_W - solid, SCR_H, SCR_W, SCR_H - solid * 2 / 3, ink);
+    for (int d = solid; d < cs; d += 2) {   // borda pontilhada do canto
+      int step = 2 + (d - solid) / 4;
+      for (int t = 0; t <= d; t += step) {
+        int x = t, y = (d - t) * 2 / 3;
+        gfx.drawPixel(x, y, ink);
+        gfx.drawPixel(SCR_W - 1 - x, y, ink);
+        gfx.drawPixel(x, SCR_H - 1 - y, ink);
+        gfx.drawPixel(SCR_W - 1 - x, SCR_H - 1 - y, ink);
+      }
+    }
+  }
+  int bands = dark * 6 / TOTAL_FLAMES;
+  for (int k = 0; k < bands; k++) {
+    int in = 8 + k * 2, step = k + 2;
+    for (int x = in; x < SCR_W - in; x += step) {
+      gfx.drawPixel(x, in, ink);
+      gfx.drawPixel(SCR_W - 1 - x, SCR_H - 1 - in, ink);
+    }
+    for (int y = in; y < SCR_H - in; y += step) {
+      gfx.drawPixel(in, y, ink);
+      gfx.drawPixel(SCR_W - 1 - in, SCR_H - 1 - y, ink);
+    }
+  }
+  // nevoa rasteira derivando devagar junto ao chao das bordas; fria no
+  // comeco, morna (cor de amanhecer) quando as almas voltam
+  int warm = souls * 16 / TOTAL_FLAMES;   // 0..16
+  uint16_t mist = RGB565(38 + warm * 2, 42 + warm / 2, 42 - warm);
+  uint16_t mist2 = RGB565(30 + warm * 2, 34 + warm / 2, 34 - warm);
   int drift = (millis() / 160) % 48;
   for (int i = 0; i < 5; i++) {
     int fx = (i * 53 + drift) % (SCR_W + 40) - 20;
     int fy = (i % 2 == 0) ? SCR_H - 10 - (i * 3) % 8 : 8 + (i * 5) % 8;
-    gfx.fillEllipse(fx, fy, 14, 2, RGB565(38, 42, 42));
-    gfx.fillEllipse(fx + 8, fy + 2, 9, 1, RGB565(30, 34, 34));
+    gfx.fillEllipse(fx, fy, 14, 2, mist);
+    gfx.fillEllipse(fx + 8, fy + 2, 9, 1, mist2);
+  }
+}
+// v0.9.0: poeira caindo devagar no ar da cripta
+static void drawDust() {
+  for (int k = 0; k < 9; k++) {
+    int t = (int)((millis() / 70 + k * 41) % (SCR_H + 20));
+    int x = (k * 61 + 17 + (int)(sinf(millis() / 900.0f + k * 1.3f) * 5)) % SCR_W;
+    int y = t - 10;
+    gfx.drawPixel(x, y, k % 3 ? RGB565(70, 70, 66) : RGB565(120, 116, 104));
+  }
+}
+// morcego de cripta: asas batendo, olhinhos vermelhos e sombra no chao
+static void drawBat(int x, int y, int groundY, float seed) {
+  bool up = ((int)(millis() / 90 + seed * 7)) % 2;
+  gfx.fillEllipse(x, groundY, 5, 1, RGB565(6, 7, 8));
+  const uint16_t wing = RGB565(104, 78, 98), body = RGB565(52, 38, 50);
+  if (up) {
+    gfx.fillTriangle(x - 1, y, x - 9, y - 6, x - 6, y + 1, wing);
+    gfx.fillTriangle(x + 1, y, x + 9, y - 6, x + 6, y + 1, wing);
+  } else {
+    gfx.fillTriangle(x - 1, y, x - 9, y + 4, x - 5, y + 2, wing);
+    gfx.fillTriangle(x + 1, y, x + 9, y + 4, x + 5, y + 2, wing);
+  }
+  gfx.fillEllipse(x, y, 2, 3, body);
+  gfx.drawPixel(x - 1, y - 3, body);   // orelhas
+  gfx.drawPixel(x + 1, y - 3, body);
+  gfx.drawPixel(x - 1, y - 1, C_EYE);
+  gfx.drawPixel(x + 1, y - 1, C_EYE);
+}
+// morcegos ao fundo: um bando pequeno cruza o alto da tela de vez em
+// quando nas regioes a ceu aberto (Tumulo, Bosque, Cemiterio, Praca)
+static void drawSkyBats() {
+  if (curRegion != 0 && curRegion != 1 && curRegion != 3 && curRegion != 7) return;
+  unsigned long cyc = millis() % 14000;
+  if (cyc > 3200) return;
+  int bx = -20 + (int)(cyc * (SCR_W + 50) / 3200);
+  for (int k = 0; k < 3; k++) {
+    int x = bx - k * 13, y = 24 + k * 6 + (int)(sinf(cyc / 120.0f + k) * 2);
+    int w = ((cyc / 110 + k) % 2) ? 3 : 2;
+    gfx.drawLine(x - w, y - (w - 1), x, y, RGB565(16, 14, 18));
+    gfx.drawLine(x, y, x + w, y - (w - 1), RGB565(16, 14, 18));
   }
 }
 
@@ -2902,9 +3023,9 @@ static void drawHelp() {
     {"3. O portal abre sozinho;", C_BONE},
     {"se nao abrir: 192.168.4.1", C_BONE},
     {"Direcional anda (8 direcoes)", C_MUTED},
-    {"A age (segure: carrega)  B anda", C_MUTED},
+    {"A age (segure: carrega) B+dir dash", C_MUTED},
     {"START abre o mapa e o diario", C_MUTED},
-    {"SEM CELULAR: B gira/anda", C_FLAME},
+    {"SEM CELULAR: B gira/anda, +A dash", C_FLAME},
     {"A age/ataca (mira sozinho) A+B mapa", C_FLAME},
     {"BtnA volta ao menu", C_BONE_D},
   };
@@ -3420,6 +3541,7 @@ static void drawMap() {
 static void objectiveText(const char*& l1, const char*& l2);
 static int chestsTotal();
 static void drawDiary() {
+  char buf0[20];
   gfx.fillScreen(RGB565(10, 9, 8));
   // pagina de pergaminho escuro
   gfx.fillRoundRect(6, 4, 228, 127, 6, RGB565(30, 26, 21));
@@ -3429,6 +3551,13 @@ static void drawDiary() {
   gfx.setTextSize(1);
   gfx.setTextColor(C_GOLD);
   gfx.drawString("~ Diario da Vela ~", 120, 13);
+  if (fpsShown) {  // v0.9.0: desempenho medido no aparelho (ultimo segundo jogando)
+    snprintf(buf0, sizeof(buf0), "%ufps %ums", (unsigned)fpsShown, (unsigned)frameWorkMs);
+    gfx.setTextDatum(middle_right);
+    gfx.setTextColor(C_MUTED);
+    gfx.drawString(buf0, 228, 13);
+    gfx.setTextDatum(middle_center);
+  }
   gfx.setTextDatum(middle_left);
   char buf[48];
   gfx.setTextColor(C_BONE);
@@ -3438,8 +3567,9 @@ static void drawDiary() {
            (keysMask & 1) + ((keysMask >> 1) & 1), chestsTotal(), N_CHESTS);
   gfx.setTextColor(C_FLAME);
   gfx.drawString(buf, 14, 42);
-  snprintf(buf, sizeof(buf), "Vida max %d  Bota %s  Segredos %d/%d",
-           maxLives, hasBoot ? "sim" : "nao", eggsTotal(), N_EGGS);
+  snprintf(buf, sizeof(buf), "Vida %d  %s%s%s  Segredos %d/%d", maxLives,
+           hasBoot ? "bota" : "", hasBoot && hasCape() ? " " : "",
+           hasCape() ? "capa" : (hasBoot ? "" : "sem itens"), eggsTotal(), N_EGGS);
   gfx.setTextColor(C_BONE_D);
   gfx.drawString(buf, 14, 53);
   uint32_t t = playSeconds;
@@ -3798,6 +3928,16 @@ static void drawPlay() {
                      px < g.x - 6 ? -1 : px > g.x + 6 ? 1 : 0);
     }
   }
+  if (!av) {   // v0.9.0: morcegos de cripta, poeira e o bando ao fundo
+    for (int i = 0; i < N_BATS; i++) {
+      if (!bats[i].alive) continue;
+      int sx = (int)bats[i].x - (int)camX, sy = (int)bats[i].y - (int)camY;
+      if (sx > -14 && sx < SCR_W + 14 && sy > -14 && sy < SCR_H + 24)
+        drawBat(sx, sy, BATS[i].y * TILE + 14 - (int)camY, (float)i);
+    }
+    drawDust();
+    drawSkyBats();
+  }
   if (av) {
     // o Avesso: o cenario e os seus moradores ganham as cores do lado
     // de dentro do sino; a Vela e os dobres sao do nosso mundo e ficam
@@ -3856,6 +3996,13 @@ static void drawPlay() {
     }
   }
   int vx = (int)px - (int)camX, vy = (int)py - (int)camY;
+  // capa de cinzas: rastro de cinza atras da Vela no dash
+  if (millis() < dashUntil) {
+    for (int k = 1; k <= 3; k++) {
+      int tx = vx - (int)(dashDx * k * 7), ty = vy - 8 - (int)(dashDy * k * 7);
+      gfx.fillCircle(tx, ty, 4 - k, RGB565(96 - k * 14, 92 - k * 14, 88 - k * 14));
+    }
+  }
   // arco do ataque com a chama
   if (millis() < swingUntil) {
     int sy = vy - 8;
@@ -3897,7 +4044,7 @@ static void drawPlay() {
   }
   // HUD: coracoes (cheios/vazios), almas, chaves, bota, bateria
   int hudW = 8 + maxLives * 10 + 78 + (keysMask ? 16 : 0) + (hasBoot ? 10 : 0) +
-             (hasBadalo ? 9 : 0);
+             (hasCape() ? 10 : 0) + (hasBadalo ? 9 : 0);
   gfx.fillRoundRect(2, 2, hudW, 14, 4, RGB565(6, 7, 8));
   for (int i = 0; i < maxLives; i++)
     drawHeart(10 + i * 10, 8, i < lives);
@@ -3921,6 +4068,12 @@ static void drawPlay() {
   if (hasBoot) {  // bota de osso
     gfx.fillRect(hx + 1, 4, 3, 6, C_BONE);
     gfx.fillRect(hx + 1, 9, 6, 2, C_BONE);
+    hx += 10;
+  }
+  if (hasCape()) {  // capa de cinzas (v0.9.0): acesa quando o dash esta pronto
+    uint16_t cc = millis() >= dashReadyMs ? RGB565(150, 146, 140) : RGB565(70, 68, 66);
+    gfx.fillTriangle(hx + 1, 12, hx + 7, 12, hx + 4, 3, cc);
+    gfx.drawFastHLine(hx + 2, 4, 5, C_BONE_D);
     hx += 10;
   }
   if (hasBadalo) {  // badalo do sino (v0.7.0)
@@ -4008,7 +4161,7 @@ static void respawn() {
 }
 
 static void hurtPlayer(float fromX, float fromY) {
-  if (millis() < hurtUntil) return;
+  if (millis() < hurtUntil || millis() < dashUntil) return;   // o dash atravessa
   lives--;
   hurtUntil = millis() + 1300;
   shakeUntil = millis() + 260;
@@ -4136,6 +4289,8 @@ static bool nearestTarget(float& tx, float& ty) {
       consider(CHESTS[i].tx * TILE + 8, CHESTS[i].ty * TILE + 10);
   for (int i = 0; i < MAX_GHOST; i++)
     if (ghosts[i].alive) consider(ghosts[i].x, ghosts[i].y);
+  for (int i = 0; i < N_BATS; i++)
+    if (bats[i].alive) consider(bats[i].x, bats[i].y + 8);
   return found;
 }
 
@@ -4159,7 +4314,7 @@ static void openChest(int i) {
     lives = maxLives;
   } else if (c.reward == RW_BOOT) {
     hasBoot = true;
-  }
+  }   // RW_CAPE: o bit do bau ja e a capa (hasCape)
   sfxPlay(SFX_CHEST);
   burst(c.tx * TILE + 8, c.ty * TILE + 4, C_GOLD, 12);
   showToast(c.msg);
@@ -4317,6 +4472,7 @@ static bool interactOrAttack() {
       damageGhost(i, false);
   }
   hitMudo(frontX, frontY, false);
+  if (hitBats(frontX, frontY - 8, 18)) showToast("Morcego espantado!");
   return false;
 }
 
@@ -4337,6 +4493,7 @@ static void releaseNova() {
     }
   }
   hitMudo(px, py, true);
+  hitBats(px, py - 8, hasBadalo ? 54.0f : 46.0f);
   if (freed > 1) {
     char buf[44];
     snprintf(buf, sizeof(buf), "%d fantasmas libertados!", freed);
@@ -4454,6 +4611,45 @@ static void updateMudo() {
     mudoGoneUntil = now + 4500;
   }
 }
+// morcegos de cripta (v0.9.0): vao e voltam na faixa deles, subindo e
+// descendo em senoide; perto da Vela mergulham um pouco na direcao dela
+static void updateBats() {
+  unsigned long now = millis();
+  for (int i = 0; i < N_BATS; i++) {
+    Bat& b = bats[i];
+    const BatDef& D = BATS[i];
+    if (!b.alive) {   // volta quando a Vela esta longe
+      if (now >= b.respawnAt && dist2(px, py, b.x, b.y) > 170 * 170) {
+        b.alive = true;
+        b.x = (D.x0 + (D.x1 - D.x0) * 0.5f) * TILE + 8;
+      }
+      continue;
+    }
+    b.x += b.dir * 0.95f;
+    if (b.x < D.x0 * TILE + 8) { b.x = D.x0 * TILE + 8; b.dir = 1; }
+    if (b.x > D.x1 * TILE + 8) { b.x = D.x1 * TILE + 8; b.dir = -1; }
+    b.ph += 0.085f;
+    float yc = D.y * TILE + 8;
+    float d2 = dist2(px, py - 8, b.x, yc);
+    if (d2 < 56 * 56) yc += (py - 8 - yc) * 0.55f;   // mergulho
+    b.y = yc + sinf(b.ph) * 10.0f;
+    if (state == ST_PLAY && dist2(px, py - 8, b.x, b.y) < 10 * 10) hurtPlayer(b.x, b.y);
+  }
+}
+static bool hitBats(float fx, float fy, float r) {
+  bool any = false;
+  for (int i = 0; i < N_BATS; i++) {
+    Bat& b = bats[i];
+    if (!b.alive || dist2(fx, fy, b.x, b.y) > r * r) continue;
+    b.alive = false;
+    b.respawnAt = millis() + BAT_RESPAWN_MS;
+    burst(b.x, b.y, RGB565(70, 56, 66), 7);
+    sfxPlay(SFX_BAT);
+    any = true;
+  }
+  return any;
+}
+
 // o golpe chegou no Mudo? (explosao = empurra e para; golpe = treme)
 static void hitMudo(float fromX, float fromY, bool nova) {
   if (!mudoVisible()) return;
@@ -4622,7 +4818,28 @@ static void updatePlay() {
     sfxPlay(stepSfxAlt ? SFX_STEP_A : SFX_STEP_B);
   }
   float stepOx = px, stepOy = py;
-  if (walkingNow) {
+  // capa de cinzas (v0.9.0): dash curto na direcao do passo, sem dano
+  bool phoneDir = vLeft || vRight || vUp || vDown;
+  bool wantDash = (inA && heldB && millis() - bDownMs > 300) ||   // andando + A
+                  (inB && phoneDir);                              // celular: B + direcional
+  if (wantDash && hasCape() && millis() >= dashReadyMs && millis() >= dashUntil) {
+    if (walkingNow) { dashDx = mx; dashDy = my; } else facingVec(dashDx, dashDy);
+    float l = sqrtf(dashDx * dashDx + dashDy * dashDy);
+    if (l > 0.01f) { dashDx /= l; dashDy /= l; }
+    dashUntil = millis() + DASH_MS;
+    dashReadyMs = dashUntil + DASH_COOL_MS;
+    if (inB) bWasHeld = false;   // nao vira um "toque" de girar
+    aCharging = false;
+    sfxPlay(SFX_DASH);
+    burst(px, py - 4, RGB565(110, 106, 100), 6);
+  }
+  if (millis() < dashUntil) {   // durante o dash o passo normal nao conta
+    walkingNow = true;
+    float nx = px + dashDx * DASH_V, ny = py + dashDy * DASH_V;
+    if (boxFree(nx, py)) px = nx;
+    if (boxFree(px, ny)) py = ny;
+    if ((millis() / 16) % 2) burst(px - dashDx * 6, py - 2, RGB565(90, 86, 80), 1);
+  } else if (walkingNow) {
     float nx = px + mx * speed, ny = py + my * speed;
     bool moved = false;
     if (boxFree(nx, py)) { px = nx; moved = true; }
@@ -4642,7 +4859,7 @@ static void updatePlay() {
   stepDx = px - stepOx; stepDy = py - stepOy;   // os Reflexos espelham isso
 
   // BtnA: toque ataca/interage; segurar carrega; soltar cheio explode
-  if (inA && !(heldB && millis() - bDownMs > 300)) {
+  if (inA && !(heldB && millis() - bDownMs > 300) && millis() >= dashUntil) {
     bool talked = interactOrAttack();
     aDownMs = millis();
     aCharging = !talked && state == ST_PLAY;
@@ -4660,8 +4877,8 @@ static void updatePlay() {
   }
   if (state != ST_PLAY) return;  // a explosao pode ter vencido o Guardiao
 
-  // espinhos
-  if (tileAt((int)(px / TILE), (int)(py / TILE)) == '^')
+  // espinhos (o dash passa por cima)
+  if (millis() >= dashUntil && tileAt((int)(px / TILE), (int)(py / TILE)) == '^')
     hurtPlayer(px, py + 10);
   if (state != ST_PLAY) return;
 
@@ -4766,6 +4983,7 @@ static void updatePlay() {
 
   updateGhosts();
   updateMudo();
+  updateBats();
   if (state != ST_PLAY) return;
 
   // regiao / capitulo novos
@@ -5095,6 +5313,18 @@ void loop() {
   endFrame();
   // ritmo de ~60 fps: dorme so o que sobrou do quadro
   unsigned long spent = millis() - lastFrameMs;
+  {  // v0.9.0: mede o fps real jogando (aparece no Diario)
+    static unsigned long fpsT0 = 0;
+    static uint16_t fpsN = 0, workMax = 0;
+    if (state == ST_PLAY) {
+      fpsN++;
+      if (spent > workMax) workMax = (uint16_t)spent;
+    }
+    if (millis() - fpsT0 >= 1000) {
+      if (fpsN > 10) { fpsShown = fpsN; frameWorkMs = workMax; }
+      fpsT0 = millis(); fpsN = 0; workMax = 0;
+    }
+  }
   if (spent < FRAME_MS) delay(FRAME_MS - spent);
   else delay(1);  // cede a CPU ao Wi-Fi mesmo em quadro pesado
   lastFrameMs = millis();

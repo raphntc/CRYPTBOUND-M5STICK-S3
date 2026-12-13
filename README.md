@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/30e63c04-58db-4bb7-a7c0-4beb3100227f
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.8.0-5c1218?style=for-the-badge" alt="Versão v0.8.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.9.0-5c1218?style=for-the-badge" alt="Versão v0.9.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -74,7 +74,53 @@ de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
 com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
 Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
-## 🌀 Novidade da v0.8.0 — o mundo inverso
+## 🦇 Novidade da v0.9.0 — capa, morcegos e a noite
+
+Itens que estavam no roteiro (`docs/PLANO.md`) e entraram agora:
+
+- 🧥 **Capa de cinzas (dash)**: o 4º baú, nas **Catacumbas**. Com ela, a Vela dá um
+  **dash** curto e rápido (~45 px) **sem levar dano**: atravessa fantasmas, espinhos e foge
+  do Mudo. Depois esfria por 0,65 s; o ícone da capa no HUD acende quando está pronta.
+  No aparelho: **andando (BtnB segurado) + BtnA**. No celular: **B + direcional**
+- 🦇 **Morcegos de cripta**: voam em **senoide** sobre o lago do **Poço** (2), nas
+  **Catacumbas** e no **Ossuário**, mergulham quando a Vela chega perto e ferem ao encostar.
+  Um golpe (ou a explosão) os espanta; voltam depois de 25 s, quando você está longe
+- 🌫️ **Poeira caindo** no ar da cripta e um **bando de morcegos** que cruza o alto da tela
+  de vez em quando nas regiões a céu aberto
+- 🌅 **A noite clareia com as almas**: com poucas almas, a escuridão come os cantos e as
+  bordas da tela; com todas as 14, ela recua e a névoa fica **morna**, cor de amanhecer
+- 📈 **FPS medido no aparelho**: o **Diário da Vela** mostra no canto o fps real e o tempo
+  do quadro mais pesado do último segundo jogando (para conferir o desempenho no
+  M5StickS3, inclusive no escuro do Avesso)
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/capa.png" alt="Baú da capa de cinzas aberto nas Catacumbas" width="100%"><br>
+      <sub><b>Capa de cinzas</b> — o 4º baú, nas Catacumbas</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/dash.png" alt="A Vela no dash por cima dos espinhos, com rastro de cinza" width="100%"><br>
+      <sub><b>Dash</b> — por cima dos espinhos, sem dano</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/morcegos.png" alt="Morcegos de cripta voando sobre o lago do Poço" width="100%"><br>
+      <sub><b>Morcegos de cripta</b> — em senoide sobre o lago</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/noite-1.png" alt="Cemitério com 1 alma: cantos da tela escuros" width="100%"><br>
+      <sub><b>1 alma</b> — a noite come os cantos (compare com a
+      <a href="assets/noite-14.png">mesma tela com 14</a>)</sub>
+    </td>
+  </tr>
+</table>
+
+> O trailer acima é da v0.8.0 (o player usa o vídeo enviado ao GitHub); os morcegos e o
+> dash ainda não aparecem nele.
+
+## 🌀 Da v0.8.0 — o mundo inverso
 
 Na noite em que o sino rachou, o último dobre não sumiu: **caiu por uma fenda** e foi parar no
 **Avesso**, o lado de dentro do silêncio. O **badalo**, aquele que a Memória 6 diz ter sido
@@ -245,6 +291,7 @@ fanfarra de segredo na primeira vez. Veja as [pistas](#-segredos-easter-eggs) ma
 - 🕯️ **Checkpoints**: chegar perto de uma vela acesa marca o ponto onde você renasce
 - 🎁 **3 baús escondidos**: dois **corações extras** (vida máxima até 5) e a
   **bota de osso** (anda mais rápido); fantasmas às vezes **deixam cair corações**
+  (a v0.9.0 trouxe o 4º, com a **capa de cinzas**)
 - 💬 **NPCs que reagem**: Anciã, Bibliotecário e Ferreiro mudam a fala conforme
   chaves e almas
 - 🌅 **Final verdadeiro** com as 14 almas: o sino da torre volta a tocar
@@ -414,7 +461,7 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
   Salão das Velas, Biblioteca Morta, Praça das Velas, Poço das Almas, Santuário,
   Antecâmara, Trono do Guardião e, debaixo do Poço, **Catacumbas** e **Ossuário**
 - **+1 dimensão**: o **Avesso**, a cripta inteira espelhada e no escuro, do outro lado das
-  3 fendas, com câmera e mapa próprios — veja a [novidade da v0.8.0](#-novidade-da-v080--o-mundo-inverso)
+  3 fendas, com câmera e mapa próprios — veja a [novidade da v0.8.0](#-da-v080--o-mundo-inverso)
 - **Atalho destravável**: a alavanca no fundo das Catacumbas sobe o portão que dá direto
   no Cemitério
 - **Segredos**: um bosque escondido ao norte do Salão e uma **parede falsa** no Túmulo
@@ -521,7 +568,7 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 ## 👻 Personagens
 
 <p align="center">
-  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela parada e andando, Fantasma, Guardião e suas fases, Vela Anciã, Bibliotecário, Ferreiro, Coveiro, Eco, Reflexo, Sombra do Sineiro e o Mudo" width="820">
+  <img src="assets/personagens.png" alt="Ficha de personagens top-down: Vela parada e andando, Fantasma, Guardião e suas fases, Vela Anciã, Bibliotecário, Ferreiro, Coveiro, Eco, Reflexo, Sombra do Sineiro, o Mudo e o morcego de cripta" width="820">
 </p>
 
 | Personagem | Quem é |
@@ -536,13 +583,14 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 | 🌑 **Sombra do Sineiro** | Espera ao lado do altar negro, no reflexo do trono: um capuz com olhos e a corda do sino. É o silêncio que o Sineiro fez, e guarda o badalo |
 | 🕳️ **O Mudo** | Alto, curvado, sem rosto. Tudo o que o sino não disse. Caça a Vela pelo Avesso atravessando paredes depois do primeiro dobre; não morre, só recua da chama cheia |
 | 🪞 **Reflexos** | Fantasmas-espelho do Avesso, pálidos e rachados. Andam ao contrário da Vela e voltam para casa quando ela para |
+| 🦇 **Morcegos de cripta** | Voam em senoide sobre o lago do Poço, nas Catacumbas e no Ossuário; asas batendo e olhinhos vermelhos |
 | 👻 **Fantasmas famintos** | Vagueiam pelas regiões e perseguem devagar — ataque com a chama (BtnA) para libertá-los; às vezes deixam um coração |
 | 🩸 **Fantasmas de sangue** | Invocados pelo Guardião a cada golpe que ele sofre; mais rápidos e insistentes |
 
 ## 🔑 Itens e segredos
 
 <p align="center">
-  <img src="assets/itens.png" alt="Ficha de itens e cenário: chama, chaves, memória, porta, altar, espinhos, baú, coração, vela, alavanca, portão, túmulo, catacumbas, ossuário, fenda, dobre perdido, vela negra, cova aberta, altar negro e chama negra" width="820">
+  <img src="assets/itens.png" alt="Ficha de itens e cenário: chama, chaves, memória, porta, altar, espinhos, baú, capa de cinzas, coração, vela, alavanca, portão, túmulo, catacumbas, ossuário, fenda, dobre perdido, vela negra, cova aberta, altar negro e chama negra" width="820">
 </p>
 
 - **14 chamas das almas** escondidas pelo mundo — atrás de árvores, numa ilha do Poço,
@@ -551,7 +599,8 @@ a Vela com scroll suave. Nada de andar só para frente: norte, sul, leste, oeste
 - **Placas** pelo caminho contam a história e apontam direções — chegue perto e aperte BtnA
 - **Altar do trono**: vença o Guardião, leve **8+ almas** e interaja para acender o final
   (com as **14**, o final verdadeiro)
-- **3 baús**: dois **corações extras** (vida máxima 3 → 5) e a **bota de osso** (anda mais rápido)
+- **4 baús**: dois **corações extras** (vida máxima 3 → 5), a **bota de osso** (anda mais rápido)
+  e a **capa de cinzas** (dash sem dano)
 - **Corações** que os fantasmas às vezes deixam cair quando você está ferida
 - **6 Memórias do Sineiro** (pergaminhos com fita vermelha) — releia no mapa, BtnB duas vezes
 - **3 fendas** (Ossuário, Cemitério e Praça) e **3 dobres perdidos** no Avesso; o **badalo** carrega a chama mais rápido
@@ -593,12 +642,12 @@ Lá embaixo há duas memórias e a **alavanca** que abre o atalho para o Cemité
 | Salão das Velas | 0 | Vela Anciã, velas de checkpoint, 1 fantasma |
 | Biblioteca Morta | 1 | **Memória 2**, Bibliotecário |
 | Praça das Velas | 2 | Placa com as direções, 2 fantasmas e uma **fenda** |
-| Poço das Almas | 2 | Uma alma numa ilha do lago, degraus para baixo, 1 fantasma |
+| Poço das Almas | 2 | Uma alma numa ilha do lago, degraus para baixo, 1 fantasma, 2 morcegos sobre a água |
 | Santuário | 1 | **Chave do silêncio**, **Memória 3**, 1 fantasma |
 | Antecâmara | 1 | Baú de **coração extra**, **Memória 4**, Ferreiro de Ossos, placa, 1 fantasma |
 | Trono do Guardião | 2 | O Guardião, o altar, 1 fantasma |
-| Catacumbas | 0 | **Memória 5**, **alavanca** do portão, 1 fantasma |
-| Ossuário | 0 | **Memória 6**, Eco, placa, 1 fantasma e a **Fenda do Eco** (abre com a Memória 6) |
+| Catacumbas | 0 | **Memória 5**, **alavanca** do portão, baú da **capa de cinzas**, 1 fantasma, 1 morcego |
+| Ossuário | 0 | **Memória 6**, Eco, placa, 1 fantasma, 1 morcego e a **Fenda do Eco** (abre com a Memória 6) |
 | O Avesso | 0 | A cripta espelhada: **3 dobres perdidos** (reflexos do Túmulo Secreto, do Santuário e da alavanca), 3 Reflexos, 3 placas ao contrário, o **Mudo** e a **Sombra do Sineiro** no reflexo do trono (dá o **badalo**) |
 
 As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 no capítulo 3.
@@ -615,6 +664,8 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
 | **Corações no chão** | Quando a Vela está ferida, um fantasma libertado às vezes (cerca de 1 em 3) deixa um coração |
 | **Morte** | Você renasce na última vela acesa que tocou, com a vida cheia. Sem checkpoint, renasce na entrada do capítulo. O save conta as mortes |
 | **Fantasmas comuns** | Vagueiam em volta de casa e perseguem quando a Vela chega a ~62 px. São bem mais lentos que ela, que fica ainda mais rápida com a bota de osso |
+| **Dash** (capa de cinzas) | ~45 px em 0,17 s na direção do passo (ou para onde a Vela olha). Sem dano nenhum durante o dash, nem dos espinhos. Esfria por 0,65 s |
+| **Morcegos de cripta** | Vão e voltam na faixa deles em senoide, mergulham perto da Vela, tiram 1 vida ao encostar. Golpe ou explosão espantam; voltam em 25 s se você estiver longe |
 | **Fantasmas de sangue** | O Guardião invoca 1 a cada golpe que leva. São mais rápidos e perseguem de mais longe (~120 px) |
 | **Reflexos** (Avesso) | Copiam cada passo da Vela espelhado na horizontal: ela vai à direita, eles vão à esquerda. Parada, eles voltam devagar para casa. Fora do Avesso ficam congelados |
 | **O Mudo** (Avesso) | Acorda no primeiro dobre e nasce no canto do Avesso mais longe da Vela. Anda reto até ela, atravessando paredes (fora da tela, corre). Encostar tira 1 vida e ele some por ~4 s. Golpe comum: treme 0,5 s. Chama cheia: recua ~56 px e fica parado 2,6 s. Some de vez quando a Sombra devolve o badalo |
@@ -643,7 +694,7 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
   pulsando. A legenda mostra alma, chave, baú, memória, vela (ponto de renascer) e você,
   com os contadores de almas e memórias embaixo. No Avesso, o mapa mostra só o Avesso (a cripta espelhada, em violeta), com névoa por reflexo de região, os dobres e `D n/3`
 - **Diário da Vela** (BtnB no mapa): capítulo atual; almas, chaves e baús; vida máxima,
-  bota e segredos achados; tempo de jogo e mortes; regiões, memórias e dobres encontrados; e o **objetivo** do momento
+  bota, capa e segredos achados; no canto, o **fps** medido jogando; tempo de jogo e mortes; regiões, memórias e dobres encontrados; e o **objetivo** do momento
 - **Memórias** (BtnB no diário): as 6 páginas do Sineiro, com as que faltam marcadas como
   vazias. BtnB passa para a próxima, A volta ao jogo
 
@@ -720,6 +771,7 @@ Pistas, sem estragar a surpresa:
 | 💬 Interagir | **BtnA** perto de NPC, placa, baú ou altar (a Vela **mira sozinha** no alvo mais perto) |
 | 🔥 Atacar | **BtnA** com um fantasma perto (golpe de chama) |
 | 💥 Ataque carregado | **Segure BtnA** até o anel encher e **solte**: explosão de chama em volta |
+| 🧥 Dash (com a capa) | **Andando (BtnB segurado) + toque no BtnA**: dash curto, sem dano |
 | 🗺️ Abrir o mapa | **Segurar BtnA + BtnB** · no mapa, **BtnB** abre o **Diário da Vela** |
 | ↕️ Trocar opção no menu | **BtnB** · confirmar com **BtnA** (Novo jogo pede um 2º BtnA para apagar o save) |
 | ❓ Ver como jogar | Menu → **Como jogar** (passo a passo do celular e dos botões na tela) |
@@ -734,7 +786,7 @@ e também na telinha do aparelho (menu → **Como jogar**). Resumo dos botões d
 |---|---|
 | 🕹️ **Direcional** | Explora em 8 direções, com diagonais — arraste o dedo para trocar de direção sem soltar |
 | 🅰️ **A** | Interage (NPC/placa/baú/altar) ou ataca com a chama; segure para carregar |
-| 🅱️ **B** | Anda na direção que a Vela olha |
+| 🅱️ **B** | Anda na direção que a Vela olha · com o **direcional** apertado e a capa: **dash** |
 | 🗺️ **START** | Abre o mapa do mundo (e volta ao jogo) |
 | 📳 **SELECT** | Liga/desliga a vibração do toque |
 | 💀 **Tela do controle** | Mostra o status (conectado / sem conexão) e o último botão apertado |
@@ -791,7 +843,7 @@ O progresso fica na memória interna do M5StickS3 (NVS), sem cartão:
 - **Quando salva**: ao pegar alma, chave, baú, memória ou segredo, ao acender um checkpoint, ao puxar
   a alavanca, ao entrar numa região nova ou num capítulo, ao renascer, nos finais, ao mudar
   volume ou Wi-Fi, e a cada 2 minutos de jogo
-- **O que salva**: posição exata e direção da Vela, almas, chaves, baús, memórias, portão
+- **O que salva**: posição exata e direção da Vela, almas, chaves, baús (o da capa é a própria capa), memórias, portão
   do atalho, segredos, dobres, badalo, reflexos visitados no Avesso, modo festa, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
   tempo de jogo, mortes, volume e Wi-Fi
 - **Saves antigos**: os das versões 0.1 a 0.7 continuam valendo (quem salvou dentro do Avesso pequeno da v0.7.0 volta ao Cemitério). O jogo migra o que existe
@@ -834,7 +886,9 @@ memórias, alavanca e portão, epílogo, Catacumbas só com a chave de pedra), o
 (o patinho nunca sai da água), o mundo inverso (cada tile é o reflexo certo da cripta, só se
 chega pelas fendas, as fendas não abrem atalho nenhum na cripta, chegada no reflexo, nomes ao
 contrário, Reflexos espelhados, o Mudo caçando, ferindo, sumindo e recuando da chama, dobres,
-badalo, final do sino, save antigo dentro da parede) e ~60 mil quadros do `loop()`
+badalo, final do sino, save antigo dentro da parede), a capa e o dash (só com a capa,
+invencível, por cima dos espinhos, esfria, pelos dois jeitos de apertar), os morcegos
+(faixa, senoide, dano, golpe, explosão, volta) e ~60 mil quadros do `loop()`
 com entradas aleatórias — além de medir **todo texto desenhado** para pegar frases que
 vazariam da tela de 240×135. Roda no CI com AddressSanitizer/UBSan.
 CI verde não é teste no aparelho: brilho, som e desempenho reais só no M5StickS3.

@@ -116,7 +116,9 @@ def main():
         "fenda-dormindo", "fenda", "avesso-chegada", "avesso", "avesso-dobre",
         "avesso-sombra", "mapa-avesso", "final-sino",
         # v0.8.0: o mundo inverso
-        "avesso-mudo", "avesso-placa"]
+        "avesso-mudo", "avesso-placa",
+        # v0.9.0
+        "capa", "dash", "morcegos", "noite-1", "noite-14"]
     for n in screens:
         save(frame(n), n + ".png")
 
@@ -168,6 +170,7 @@ def main():
         ("reflexo", "REFLEXO", "anda espelhado (Avesso)"),
         ("sombra", "SOMBRA DO SINEIRO", "guarda o badalo"),
         ("mudo", "O MUDO", "caca no escuro"),
+        ("morcego", "MORCEGO DE CRIPTA", "voa em senoide"),
     ], "personagens.png")
 
     sheet("Itens, segredos e cenario", [
@@ -178,7 +181,8 @@ def main():
         ("porta", "PORTA TRANCADA", "pede a chave certa"),
         ("altar", "ALTAR DO TRONO", "leve 8+ almas"),
         ("espinhos", "ESPINHOS", "nao pise!"),
-        ("bau", "BAU", "3 escondidos: vida e bota"),
+        ("bau", "BAU", "4: vida, bota e capa"),
+        ("capa", "CAPA DE CINZAS", "dash sem dano"),
         ("coracao", "CORACAO", "fantasmas deixam cair"),
         ("vela-acesa", "VELA ACESA", "ponto de renascer"),
         ("alavanca", "ALAVANCA", "nas Catacumbas"),

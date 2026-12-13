@@ -322,6 +322,9 @@ def build_sfx():
         # v0.8.0: o mundo inverso (coracao da Vela e o Mudo)
         "HEARTBEAT": seq((0, "D2", 70, 1), (150, "D2", 90, 1)),
         "MUDO": seq((0, "Ab2", 420, 1), (0, "A2", 420, 6), (200, "D2", 500, 1)),
+        # v0.9.0: capa de cinzas e morcegos
+        "DASH": seq((0, "A4", 30, 1), (25, "D5", 30, 1), (50, "A5", 60, 6)),
+        "BAT": seq((0, "E6", 30, 1), (40, "C6", 30, 1), (80, "G5", 60, 6)),
     }
 
 SONGS = build_songs() + build_fanfares()

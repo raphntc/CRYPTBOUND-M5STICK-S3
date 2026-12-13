@@ -901,6 +901,123 @@ static void testAvesso() {
   CHECK(dobresMask == 0 && !hasBadalo && avVisitedMask == 0, "novo jogo nao zerou o Avesso");
 }
 
+// v0.9.0: capa de cinzas (dash), morcegos de cripta e a noite que clareia
+static void testCapeBats() {
+  std::printf("[capa de cinzas, dash e morcegos]\n");
+  // a capa esta num bau das Catacumbas (precisa da chave de pedra)
+  CHECK(CHESTS[CAPE_CHEST].reward == RW_CAPE, "bau da capa errado");
+  auto r0 = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 0);
+  auto r1 = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 1);
+  CHECK(!touchable(r0, CHESTS[CAPE_CHEST].tx, CHESTS[CAPE_CHEST].ty) &&
+        touchable(r1, CHESTS[CAPE_CHEST].tx, CHESTS[CAPE_CHEST].ty),
+        "capa alcancavel sem a chave ou inalcancavel com ela");
+  resetAll();
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  CHECK(!hasCape(), "capa no comeco");
+  px = CHESTS[CAPE_CHEST].tx * TILE + 8; py = CHESTS[CAPE_CHEST].ty * TILE + 8 - 14;
+  if (!boxFree(px, py)) py = CHESTS[CAPE_CHEST].ty * TILE + 8 + 14;
+  state = ST_PLAY;
+  interactOrAttack();
+  CHECK(hasCape() && g_nvs["cryptbound/chests"] == (1u << CAPE_CHEST), "capa nao veio/salvou");
+  chestsMask = 0;
+  loadProgress();
+  CHECK(hasCape(), "capa nao voltou do save");
+
+  // dash pelo celular: direcional + B. Anda rapido e nao leva dano
+  auto open = [&](float x, float y) {
+    px = x; py = y; state = ST_PLAY; prevTileChar = tileAt((int)(px / TILE), (int)(py / TILE));
+    curRegion = regionAt(px, py); curZone = zoneAt(px, py);
+    dashUntil = dashReadyMs = 0; hurtUntil = 0;
+  };
+  for (int i = 0; i < N_BATS; i++) bats[i].alive = false;
+  open(23 * TILE + 8, 22 * TILE + 8);   // gramado da praca
+  float x0 = px;
+  vRight = true; vLastMs = g_fakeMs; inB = true;
+  updatePlay(); inB = false;
+  CHECK(g_fakeMs < dashUntil, "dash nao comecou");
+  for (int f = 0; f < 10; f++) { g_fakeMs += 16; updatePlay(); }
+  vRight = false;
+  CHECK(px - x0 > 40, "dash andou pouco: %.1f", px - x0);
+  // invencivel durante o dash
+  open(23 * TILE + 8, 22 * TILE + 8);
+  vRight = true; inB = true; updatePlay(); inB = false; vRight = false;
+  int lv = lives;
+  hurtPlayer(px + 3, py);
+  CHECK(lives == lv, "dash levou dano");
+  // esfria: nao da para emendar
+  g_fakeMs += DASH_MS + 20;
+  vRight = true; inB = true; updatePlay(); inB = false; vRight = false;
+  CHECK(g_fakeMs >= dashUntil, "dash emendou sem esfriar");
+  g_fakeMs += DASH_COOL_MS + 20;
+  // no aparelho: andando (B segurado) + A
+  open(23 * TILE + 8, 22 * TILE + 8);
+  facing = DIR_RIGHT;
+  heldB = true; bDownMs = g_fakeMs - 400; bWasHeld = true;
+  inA = true; heldA = true;
+  updatePlay();
+  inA = false; heldA = false; heldB = false; bWasHeld = false;
+  CHECK(g_fakeMs < dashUntil && !aCharging, "andando + A nao deu dash");
+  // espinhos: o dash passa por cima
+  open(8 * TILE + 8, 19 * TILE + 8);
+  CHECK(tileAt(8, 19) == '^' || tileAt(8, 19) == ',', "tile de teste dos espinhos mudou");
+  dashUntil = g_fakeMs + 200; dashDx = 0; dashDy = 0;
+  lv = lives;
+  px = 8 * TILE + 8; py = 19 * TILE + 8;
+  updatePlay();
+  CHECK(lives == lv, "espinho feriu no dash");
+  // sem a capa, nada de dash
+  chestsMask = 0;
+  open(23 * TILE + 8, 22 * TILE + 8);
+  vRight = true; inB = true; updatePlay(); inB = false; vRight = false;
+  CHECK(g_fakeMs >= dashUntil, "dash sem a capa");
+
+  // morcegos: dentro da faixa, em senoide, ferem, caem com o golpe, voltam
+  resetAll();
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  px = 3 * TILE + 8; py = 20 * TILE + 8;   // longe de todos
+  for (int i = 0; i < N_BATS; i++) {
+    CHECK(bats[i].alive, "morcego %d nao nasceu", i);
+    CHECK(regionAt(BATS[i].x0 * TILE + 8, BATS[i].y * TILE + 8) >= 0 &&
+          regionAt(BATS[i].x1 * TILE + 8, BATS[i].y * TILE + 8) >= 0, "morcego %d fora do mapa", i);
+  }
+  float ymin = 1e9f, ymax = -1e9f;
+  for (int f = 0; f < 900; f++) {
+    updateBats();
+    for (int i = 0; i < N_BATS; i++) {
+      CHECK(bats[i].x >= BATS[i].x0 * TILE + 8 && bats[i].x <= BATS[i].x1 * TILE + 8,
+            "morcego %d saiu da faixa", i);
+    }
+    ymin = std::min(ymin, bats[0].y); ymax = std::max(ymax, bats[0].y);
+  }
+  CHECK(ymax - ymin > 15, "morcego nao faz senoide (%.1f)", ymax - ymin);
+  Bat& b = bats[2];
+  hurtUntil = 0; lv = lives;
+  px = b.x; py = b.y + 8;
+  updateBats();
+  CHECK(lives == lv - 1, "morcego nao feriu");
+  // golpe: a mira vira para o morcego e ele cai
+  hurtUntil = g_fakeMs + 5000;
+  b.x = px - 18; b.y = py - 8; b.dir = 0;
+  state = ST_PLAY; facing = DIR_RIGHT;
+  interactOrAttack();
+  CHECK(!b.alive && facing == DIR_LEFT, "golpe nao derrubou o morcego (mira)");
+  g_fakeMs += BAT_RESPAWN_MS + 10;
+  updateBats();
+  CHECK(!b.alive, "morcego voltou com a Vela perto");
+  px = 60 * TILE; py = 20 * TILE;
+  updateBats();
+  CHECK(b.alive, "morcego nao voltou");
+  // explosao derruba tambem
+  b.x = px + 20; b.y = py - 10;
+  releaseNova();
+  CHECK(!b.alive, "explosao nao derrubou o morcego");
+  // desenho: noite escura sem almas e clara com todas; FPS no diario
+  flamesMask = 0; drawPlay();
+  flamesMask = (1u << TOTAL_FLAMES) - 1; drawPlay();
+  fpsShown = 58; frameWorkMs = 14;
+  state = ST_DIARY; drawDiary(); state = ST_PLAY;
+}
+
 static void testStory() {
   std::printf("[historia: prologo, memorias, alavanca e conversas]\n");
   resetAll();
@@ -968,6 +1085,7 @@ int main() {
   testStory();
   testEggs();
   testAvesso();
+  testCapeBats();
   testSimulation();
   std::printf("\n%d verificacoes ok, %d falhas\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

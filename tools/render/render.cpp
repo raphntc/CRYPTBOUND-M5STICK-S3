@@ -234,6 +234,48 @@ static void renderEggs() {
   shot("segredo-danca");
 }
 
+// ---- v0.9.0: capa de cinzas, morcegos e a noite que clareia ----
+static void renderV09() {
+  // a capa: bau aberto nas Catacumbas
+  g_fakeMs = 930000;
+  play(28.7f, 44.1f, DIR_RIGHT, 8, 1);
+  chestsMask = 1u << CAPE_CHEST;
+  toastNow(CHESTS[CAPE_CHEST].msg);
+  drawPlay();
+  shot("capa");
+  // o dash por cima dos espinhos do Cemiterio
+  g_fakeMs = 931000;
+  play(6.6f, 19.2f, DIR_RIGHT, 8, 1);
+  chestsMask = 1u << CAPE_CHEST;
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  dashUntil = g_fakeMs + 120; dashDx = 1; dashDy = 0; dashReadyMs = dashUntil + DASH_COOL_MS;
+  px = 8.3f * TILE + 8;
+  drawPlay();
+  shot("dash");
+  dashUntil = dashReadyMs = 0;
+  // morcegos sobre o lago do Poco
+  g_fakeMs = 932000;
+  play(34, 31.6f, DIR_DOWN, 8, 1);
+  bats[0].x = 30 * TILE; bats[0].ph = 1.0f;
+  bats[1].x = 38 * TILE; bats[1].ph = 3.5f;
+  for (int k = 0; k < 2; k++) {
+    bats[k].y = BATS[k].y * TILE + 8 + sinf(bats[k].ph) * 10.0f;
+  }
+  toastNow("Poco das Almas");
+  drawPlay();
+  shot("morcegos");
+  // a mesma noite com 1 alma e com as 14 (borda escura x nevoa morna)
+  g_fakeMs = 933000;
+  play(5, 24.6f, DIR_DOWN, 1, 0);
+  drawPlay();
+  shot("noite-1");
+  g_fakeMs = 933000;
+  play(5, 24.6f, DIR_DOWN, 14, 0);
+  drawPlay();
+  shot("noite-14");
+  resetProgress();
+}
+
 // ---- o Avesso (v0.7.0; v0.8.0: o mundo inverso, escuro) ----
 static void tintBuf(uint16_t* p, int n) {   // so a tinta, sem a escuridao
   for (int i = 0; i < n; i++) {
@@ -562,6 +604,12 @@ static void renderCards() {
     {"altar", [] { cardTiles(60, 20); }},
     {"espinhos", [] { cardTiles(8, 19); }},
     {"bau", [] { drawChest(28, 40, false); }},
+    {"morcego", [] { g_fakeMs = 800000; drawBat(20, 28, 46, 0.0f); g_fakeMs = 800090; drawBat(40, 22, 46, 0.0f);
+                     g_fakeMs = 800000; }},
+    {"capa", [] { gfx.fillTriangle(16, 48, 40, 48, 28, 12, RGB565(150, 146, 140));
+                  gfx.fillTriangle(22, 48, 40, 48, 28, 12, RGB565(110, 106, 100));
+                  gfx.drawFastHLine(22, 15, 13, C_BONE_D);
+                  for (int k = 0; k < 6; k++) gfx.drawPixel(18 + k * 4, 50 + (k % 2), RGB565(90, 86, 80)); }},
     {"coracao", [] { drawHeart(22, 30, true); drawHeart(34, 30, false); }},
     {"vela-acesa", [] { cardTiles(13, 16); gfx.drawCircle(28, 25, 10, RGB565(120, 82, 30)); }},
     {"alavanca", [] { gateOpen = false; cardTiles(1, 43); }},
@@ -979,6 +1027,7 @@ int main(int argc, char** argv) {
     renderGameplay();
     renderEggs();
     renderAvesso();
+    renderV09();
     renderGif();
     renderMenus();
     renderCutscenes();

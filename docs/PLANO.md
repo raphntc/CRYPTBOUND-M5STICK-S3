@@ -5,7 +5,24 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.8.0 — 2026-12-12, o mundo inverso)
+## Estado atual (v0.9.0 — 2026-12-13, capa, morcegos e a noite)
+
+A v0.9.0 atende ao pedido "procure melhorias e faça", seguindo esta lista:
+
+- [x] Capa de cinzas (dash): 4º baú nas Catacumbas; o bit do baú é a capa
+  (sem chave nova no save); dash de 0,17 s sem dano (nem dos espinhos),
+  esfria 0,65 s; andando + A no aparelho, B + direcional no celular
+- [x] Morcego de cripta: senoide sobre o lago do Poço, nas Catacumbas e no
+  Ossuário; mergulha perto da Vela; golpe/explosão espantam; volta em 25 s
+- [x] Poeira caindo e bando de morcegos ao fundo (regiões a céu aberto)
+- [x] A noite clareia com as almas (cantos escuros recuam, névoa morna)
+- [x] fps real e pior quadro do último segundo no Diário (para medir no
+  aparelho); "Como jogar" explica o dash
+- [x] Testes da capa, do dash e dos morcegos; imagens novas no README
+- [ ] Trailer com morcegos e dash (o player do README usa o vídeo enviado
+  ao GitHub; um vídeo novo precisa ser enviado de novo)
+
+### v0.8.0 — o mundo inverso
 
 A v0.8.0 atende aos pedidos "seria o mundo inverso" e "faz algo sombrio no
 mundo inverso":
@@ -247,9 +264,9 @@ Zelda/Pokémon clássicos:
 ### Mundo e exploração
 - [x] Região nova ao sul do Poço (catacumbas) com atalho destravável — v0.5.0
 - [x] Item permanente: bota de osso (anda mais rápido) — v0.4.0
-- [ ] Capa de cinzas (dash)
+- [x] Capa de cinzas (dash) — v0.9.0
 - [x] Baús com recompensas (vida extra, bota) — v0.4.0
-- [ ] Dia/noite suave conforme as almas reacendidas
+- [x] Dia/noite suave conforme as almas reacendidas — v0.9.0
 
 ### História e personagens
 - [x] Diálogos que mudam conforme o progresso (NPCs reagem às chaves/almas) — v0.4.0
@@ -260,20 +277,21 @@ Zelda/Pokémon clássicos:
 
 ### Gameplay
 - [x] Guardião com padrões: investida, invocação de fantasmas, fases — v0.4.0
-- [ ] Inimigo novo: morcego de cripta (voa em senoide sobre a água)
+- [x] Inimigo novo: morcego de cripta (voa em senoide sobre a água) — v0.9.0
 - [x] Checkpoint de vela acesa (respawn perto) — v0.4.0
 - [x] Ataque carregado segurando BtnA — v0.4.0
 
 ### Áudio e visual
 - [x] Tema por zona (exploração ganha camadas nos capítulos 2 e 3 — v0.3.0)
 - [x] Sino da torre no final verdadeiro — v0.4.0
-- [ ] Poeira ambiente e morcegos ao fundo das regiões
+- [x] Poeira ambiente e morcegos ao fundo das regiões — v0.9.0
 - [x] Tela de título animada (almas subindo sobre o cemitério) — v0.4.0
 
 ### Qualidade
 - [x] Testes de lógica fora do hardware (harness com stubs) — v0.4.0
 - [ ] Balanceamento no aparelho: velocidade dos fantasmas, investida do Guardião
 - [ ] Medir fps real do framebuffer no M5StickS3 (SPI) e ajustar se preciso
+  (v0.9.0: o Diário já mostra o fps medido; falta alguém ler no aparelho)
 - [x] Versão do save com migração (não apagar progresso em updates) — v0.4.0
 
 ## Regras do projeto
