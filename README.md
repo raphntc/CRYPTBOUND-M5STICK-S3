@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/30e63c04-58db-4bb7-a7c0-4beb3100227f
   <img src="https://img.shields.io/badge/plataforma-M5StickS3-342252?style=for-the-badge" alt="Plataforma M5StickS3">
   <img src="https://img.shields.io/badge/chip-ESP32--S3-1c1232?style=for-the-badge" alt="Chip ESP32-S3">
   <img src="https://img.shields.io/badge/framework-Arduino%20%2B%20M5Unified-46385e?style=for-the-badge" alt="Arduino + M5Unified">
-  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.9.0-5c1218?style=for-the-badge" alt="Versão v0.9.0">
+  <img src="https://img.shields.io/badge/vers%C3%A3o-v0.10.0-5c1218?style=for-the-badge" alt="Versão v0.10.0">
   <img src="https://img.shields.io/badge/licen%C3%A7a-MIT-2c203e?style=for-the-badge" alt="Licença MIT">
 </p>
 
@@ -74,7 +74,67 @@ de progresso e etapas reais (mundo → almas → trilha → Wi-Fi do controle),
 com dicas da cripta rotativas. Sem paciência? **BtnA pula** depois de 2,6s.
 Continuar, novo jogo e capítulos têm um loading curto no mesmo estilo.
 
-## 🦇 Novidade da v0.9.0 — capa, morcegos e a noite
+## 🏆 Novidade da v0.10.0 — conquistas, a onda do sino e passos que soam
+
+- 🏆 **Conquistas**: 10, numa tela nova depois das memórias (mapa → B diário → B
+  memórias → B **conquistas** → B volta ao mapa). Cada uma mostra o que falta
+  (`almas 9/14`, `reflexos 5/12`...). Ficam salvas e **passam para o próximo jogo**:
+  "Novo jogo" não apaga, então dá para voltar só para a **corrida** ou o **sem morrer**.
+  Ao fazer uma, aparece o aviso `Conquista: ...` com um toque, sem atropelar outro aviso
+
+  | Conquista | Como |
+  |---|---|
+  | Primeira chama | libertar 1 alma |
+  | Todas as almas | as 14 |
+  | Seis memórias | ler as 6 páginas do Sineiro |
+  | Quatro baús | abrir os 4 |
+  | Sete segredos | achar os 7 easter eggs |
+  | Avesso inteiro | pisar nos 12 reflexos de região do Avesso |
+  | Guardião vencido | chegar a um final |
+  | O sino inteiro | final verdadeiro com o badalo |
+  | Sem morrer | terminar com 0 mortes |
+  | Corrida da vela | terminar em menos de 40 min de jogo |
+
+  Saves antigos ganham na hora (e sem aviso) o que o save já prova: quem terminou com 0
+  mortes, por exemplo, já leva o "Sem morrer"
+- 🔔 **A onda do sino**: com **1 de vida**, cada investida do Guardião termina num toque
+  surdo do sino que se espalha num **anel dourado** (de ~18 até ~62 px, em ~0,6 s). Só a
+  **borda** machuca: quem ficou **colado** no Guardião está dentro do anel e sai ileso (e
+  ele está tonto, é hora de bater). Quem fugiu leva, a não ser que **longe** o bastante ou
+  **atravessando com o dash** da capa
+- 👣 **Passos que soam pelo chão**: grama abafa, a trilha é neutra, a pedra da cripta ecoa
+  mais aguda e a **ponte de madeira** estala; no **Avesso** tudo soa uns tons mais grave
+- 🌀 **HUD do Avesso**: dentro do mundo inverso, um selo `dobres n/3` embaixo do HUD
+  mostra a busca (some quando a Sombra devolve o badalo). O mapa ganhou a **fenda** na
+  legenda
+
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/conquistas.png" alt="Tela de conquistas com 2 de 10 feitas e o que falta em cada uma" width="100%"><br>
+      <sub><b>Conquistas</b> — o que falta em cada uma</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/onda-do-sino.png" alt="Guardião com 1 de vida, tonto, com o anel dourado da onda do sino se espalhando" width="100%"><br>
+      <sub><b>Onda do sino</b> — colado no Guardião, a Vela está dentro do anel</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <img src="assets/conquista-aviso.png" alt="Aviso Conquista: Primeira chama no alto da tela" width="100%"><br>
+      <sub><b>Aviso</b> de conquista em jogo</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="assets/avesso-hud.png" alt="HUD no Avesso com o selo dobres 1/3" width="100%"><br>
+      <sub><b>HUD do Avesso</b> — <code>dobres 1/3</code></sub>
+    </td>
+  </tr>
+</table>
+
+> O trailer acima é da v0.8.0 (o player usa o vídeo enviado ao GitHub); capa, morcegos,
+> conquistas e a onda do sino ainda não aparecem nele.
+
+## 🦇 Da v0.9.0 — capa, morcegos e a noite
 
 Itens que estavam no roteiro (`docs/PLANO.md`) e entraram agora:
 
@@ -116,9 +176,6 @@ Itens que estavam no roteiro (`docs/PLANO.md`) e entraram agora:
     </td>
   </tr>
 </table>
-
-> O trailer acima é da v0.8.0 (o player usa o vídeo enviado ao GitHub); os morcegos e o
-> dash ainda não aparecem nele.
 
 ## 🌀 Da v0.8.0 — o mundo inverso
 
@@ -676,7 +733,9 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
 1. Só acorda quando a Vela entra no trono, e nunca sai de lá
 2. Persegue devagar. Perto o bastante, **brilha em vermelho** por 0,65 s: é o aviso. Saia da linha dele
 3. **Avança em linha reta** por ~0,4 s
-4. Fica **tonto** (estrelinhas): 0,65 s, ou 1 s se bateu na parede. É a hora de golpear
+4. Fica **tonto** (estrelinhas): 0,65 s, ou 1 s se bateu na parede. É a hora de golpear.
+   Com **1 de vida**, o fim da investida solta a **onda do sino**: um anel que cresce de
+   ~18 a ~62 px e fere só na borda. Colado nele você está dentro; longe, passe com o dash
 5. Leva **3 golpes**, e só se você tiver **8+ almas** (sem elas a barra dele fica cinza).
    A cada golpe ele invoca um fantasma de sangue e fica mais agressivo: descansa menos
    entre as investidas
@@ -685,18 +744,21 @@ As 14 almas estão todas na superfície: 5 no capítulo 1, 6 no capítulo 2 e 3 
 ## 🖥️ HUD, mapa, diário e memórias
 
 - **HUD** (no alto, à esquerda): corações cheios e vazios, `almas N/14`, as chaves que
-  você já tem (a de pedra em osso, a do silêncio em ouro), a bota de osso e o badalo. À direita
+  você já tem (a de pedra em osso, a do silêncio em ouro), a bota de osso, a capa (acesa quando o dash está pronto) e o badalo. No Avesso, um selo
+  `dobres n/3` logo abaixo. À direita
   fica a **bateria**. Na luta, aparece embaixo a barra do **GUARDIÃO**
 - **Avisos** curtos aparecem no meio do alto da tela: nome da região ao entrar, item
   pego, porta trancada, "Fantasma libertado!"
 - **Mapa** (segure A+B, ou START no celular): o mundo em 3 px por tile, rolando sozinho
   até a Vela. Regiões não visitadas ficam no escuro, e a região atual tem um contorno
-  pulsando. A legenda mostra alma, chave, baú, memória, vela (ponto de renascer) e você,
+  pulsando. A legenda mostra alma, chave, baú, memória, vela (ponto de renascer), fenda e você,
   com os contadores de almas e memórias embaixo. No Avesso, o mapa mostra só o Avesso (a cripta espelhada, em violeta), com névoa por reflexo de região, os dobres e `D n/3`
 - **Diário da Vela** (BtnB no mapa): capítulo atual; almas, chaves e baús; vida máxima,
   bota, capa e segredos achados; no canto, o **fps** medido jogando; tempo de jogo e mortes; regiões, memórias e dobres encontrados; e o **objetivo** do momento
 - **Memórias** (BtnB no diário): as 6 páginas do Sineiro, com as que faltam marcadas como
   vazias. BtnB passa para a próxima, A volta ao jogo
+- **Conquistas** (BtnB depois da última memória): as 10, com `feito` ou o que falta.
+  BtnB volta ao mapa, A volta ao jogo
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 
@@ -822,7 +884,9 @@ fantasma libertado, dano, diálogo (tom muda por personagem/linha), placa, porta
 trancada rangendo, porta abrindo com a chave, altar negado, mapa e menu — e, na v0.4.0,
 baú, coração, chama carregada, explosão, aviso da investida do Guardião, vela acesa
 (checkpoint) e o **sino da torre** do final verdadeiro — na v0.7.0, o **portal** e o **dobre** pego, e na
-v0.8.0 o **coração da Vela** (cada vez mais rápido com o Mudo perto) e o grito surdo do **Mudo**.
+v0.8.0 o **coração da Vela** (cada vez mais rápido com o Mudo perto) e o grito surdo do **Mudo**;
+na v0.9.0 o **dash** e o **morcego**; na v0.10.0 a **onda do sino**, e os passos mudam de tom
+conforme o chão (grama, trilha, pedra, ponte; mais grave no Avesso).
 As trocas de tema acontecem na fronteira do compasso, sem cortar a frase.
 **Volume** no menu em 4 níveis: mudo, baixo, médio e alto.
 
@@ -844,9 +908,9 @@ O progresso fica na memória interna do M5StickS3 (NVS), sem cartão:
   a alavanca, ao entrar numa região nova ou num capítulo, ao renascer, nos finais, ao mudar
   volume ou Wi-Fi, e a cada 2 minutos de jogo
 - **O que salva**: posição exata e direção da Vela, almas, chaves, baús (o da capa é a própria capa), memórias, portão
-  do atalho, segredos, dobres, badalo, reflexos visitados no Avesso, modo festa, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
+  do atalho, segredos, dobres, badalo, reflexos visitados no Avesso, conquistas (essas ficam mesmo no "Novo jogo"), modo festa, vida máxima, bota, checkpoint, regiões visitadas, capítulo liberado, finais,
   tempo de jogo, mortes, volume e Wi-Fi
-- **Saves antigos**: os das versões 0.1 a 0.7 continuam valendo (quem salvou dentro do Avesso pequeno da v0.7.0 volta ao Cemitério). O jogo migra o que existe
+- **Saves antigos**: os das versões 0.1 a 0.9 continuam valendo (quem salvou dentro do Avesso pequeno da v0.7.0 volta ao Cemitério). O jogo migra o que existe
   e começa do zero só o que é novo. Valores corrompidos são corrigidos ao carregar
 - **Começar de novo**: menu → **Novo jogo** pede um segundo BtnA antes de apagar.
   **Continuar** volta exatamente de onde você parou
@@ -888,7 +952,10 @@ chega pelas fendas, as fendas não abrem atalho nenhum na cripta, chegada no ref
 contrário, Reflexos espelhados, o Mudo caçando, ferindo, sumindo e recuando da chama, dobres,
 badalo, final do sino, save antigo dentro da parede), a capa e o dash (só com a capa,
 invencível, por cima dos espinhos, esfria, pelos dois jeitos de apertar), os morcegos
-(faixa, senoide, dano, golpe, explosão, volta) e ~60 mil quadros do `loop()`
+(faixa, senoide, dano, golpe, explosão, volta), as conquistas (cada condição, aviso sem
+atropelar, save, saves antigos, ficam no novo jogo, os 12 reflexos alcançáveis, telas sem
+texto encostando), a onda do sino (só com 1 de vida, dentro ileso, borda fere, dash
+atravessa), o tom dos passos por chão e ~60 mil quadros do `loop()`
 com entradas aleatórias — além de medir **todo texto desenhado** para pegar frases que
 vazariam da tela de 240×135. Roda no CI com AddressSanitizer/UBSan.
 CI verde não é teste no aparelho: brilho, som e desempenho reais só no M5StickS3.
@@ -961,7 +1028,7 @@ cryptbound/
 ## 🗺️ Roadmap
 
 Veja [docs/PLANO.md](docs/PLANO.md) — o jogo evolui um pouco todo dia: novas regiões,
-chefe com padrões de ataque, itens, conquistas e mais história.
+chefe com padrões de ataque, itens e mais história.
 
 <p align="center"><img src="assets/divisor.svg" alt="" width="760"></p>
 

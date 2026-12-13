@@ -902,6 +902,220 @@ static void testAvesso() {
 }
 
 // v0.9.0: capa de cinzas (dash), morcegos de cripta e a noite que clareia
+static void pressB() {
+  g_fakeMs += 300; M5.BtnB.pressed = true; loop();
+  g_fakeMs += 20; M5.BtnB.pressed = false; loop();
+}
+
+// v0.10.0: conquistas, onda do sino do Guardiao, passos por chao, HUD do Avesso
+static void testV10() {
+  std::printf("[conquistas, onda do sino, passos e HUD do Avesso]\n");
+  // --- conquistas ---
+  resetAll();
+  achMask = 0; achPending = 0;
+  achRefresh(true);
+  CHECK(achMask == 0, "conquista sem fazer nada (%x)", achMask);
+  flamesMask = 1;
+  achRefresh(true);
+  CHECK(achMask == 1 && achPending == 1, "primeira chama");
+  showToast("outro aviso");
+  achAnnounce();
+  CHECK(achPending == 1, "conquista atropelou outro aviso");
+  toastUntil = 0;
+  achAnnounce();
+  CHECK(achPending == 0 && std::strcmp(toast, "Conquista: Primeira chama") == 0,
+        "aviso da conquista: %s", toast);
+  CHECK(g_nvs["cryptbound/ach"] == 1, "conquista nao salvou");
+  resetProgress();   // novo jogo: conquistas ficam
+  CHECK(achMask == 1, "novo jogo apagou conquistas");
+  achMask = 0;
+  loadProgress();
+  CHECK(achMask == 1, "conquistas nao voltaram do save");
+  // save antigo (sem a chave "ach") de quem terminou sem morrer: ganha tudo
+  // que o estado prova, sem aviso
+  resetAll();
+  flamesMask = (1u << TOTAL_FLAMES) - 1; finished = finishedTrue = true;
+  hasBadalo = true; deaths = 0; playSeconds = 30 * 60; chestsMask = 0xF;
+  saveProgress();
+  g_nvs.erase("cryptbound/ach");
+  achMask = 0; achPending = 0;
+  loadProgress();
+  CHECK(achMask == ((1u << 0) | (1u << 1) | (1u << 3) | (1u << 6) | (1u << 7) |
+                    (1u << 8) | (1u << 9)) && achPending == 0,
+        "conquistas do save antigo (%x, pendentes %x)", achMask, achPending);
+  deaths = 4; playSeconds = 99999;
+  achRefresh(true);
+  CHECK((achMask & (1u << 8)) && (achMask & (1u << 9)), "morrer depois tirou conquista");
+  // demorou ou morreu: sem as conquistas de corrida/sem morrer
+  resetAll();
+  achMask = 0;
+  finished = true; deaths = 1; playSeconds = ACH_FAST_SEC;
+  achRefresh(false);
+  CHECK(!(achMask & (1u << 8)) && !(achMask & (1u << 9)), "corrida/sem morrer de graca");
+  // Avesso inteiro: todos os reflexos existem e sao alcancaveis
+  avVisitedMask = (1u << REGION_AVESSO) - 2;
+  achRefresh(false);
+  CHECK(!(achMask & (1u << 5)), "avesso inteiro com 11");
+  avVisitedMask = (1u << REGION_AVESSO) - 1;
+  achRefresh(false);
+  CHECK(achMask & (1u << 5), "avesso inteiro");
+  {
+    auto r = reach(ZONE_SPAWN[0][0], ZONE_SPAWN[0][1], 3, true);
+    uint16_t seen = 0;
+    for (auto& t : r) {
+      int8_t a = avRegionAt(t.first * TILE + 8, t.second * TILE + 8);
+      if (a >= 0) seen |= (1u << a);
+    }
+    CHECK(seen == (1u << REGION_AVESSO) - 1, "reflexos alcancaveis: %x", seen);
+  }
+  // final pelo altar marca as conquistas e avisa so de volta ao jogo
+  resetAll();
+  achMask = 0; achPending = 0;
+  flamesMask = (1u << TOTAL_FLAMES) - 1;
+  ghosts[GUARDIAN].alive = false;
+  px = 59 * TILE + 8; py = 21 * TILE + 8;
+  interactOrAttack();
+  CHECK(state == ST_CUTSCENE && (achMask & (1u << 6)) && (achMask & (1u << 8)) &&
+        (achMask & (1u << 9)) && achPending, "final sem conquistas (%x)", achMask);
+  toastUntil = 0;
+  achAnnounce();
+  CHECK(achPending && toastUntil == 0, "aviso durante a cena");
+  // tela: B depois da ultima memoria -> conquistas -> mapa
+  resetAll();
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  state = ST_PAGES; pagesMask = 0;
+  pressB();
+  CHECK(state == ST_ACHIEV, "memorias -> conquistas (%d)", state);
+  pressB();
+  CHECK(state == ST_MAP, "conquistas -> mapa (%d)", state);
+  state = ST_ACHIEV;
+  px = 23 * TILE + 8; py = 22 * TILE + 8;   // praca, longe de cenas
+  curRegion = regionAt(px, py); curZone = zoneAt(px, py);
+  pressA();
+  CHECK(state == ST_PLAY, "A nas conquistas volta ao jogo (%d)", state);
+  // textos: nome e dica nunca se encostam (6 px por letra)
+  for (int m = 0; m < 2; m++) {
+    achMask = m ? 0 : (1u << N_ACH) - 1;
+    flamesMask = 0; pagesMask = 0;
+    for (int i = 0; i < N_ACH; i++) {
+      char h[24];
+      achHint(i, h, sizeof(h));
+      const char* right = (achMask & (1u << i)) ? "feito" : h;
+      int nameEnd = 25 + (int)std::strlen(ACH_NAME[i]) * 6;
+      int hintStart = 226 - (int)std::strlen(right) * 6;
+      CHECK(nameEnd + 4 <= hintStart, "conquista %d: texto encosta (%s | %s)", i,
+            ACH_NAME[i], right);
+    }
+    g_textOverflows.clear();
+    drawAchievements();
+    CHECK(g_textOverflows.empty(), "tela de conquistas vaza");
+  }
+  flamesMask = 0x1FFF; pagesMask = 0x1F; eggsMask = 0x3F; avVisitedMask = 0x7FF;
+  for (int i = 0; i < N_ACH; i++) {   // dicas com numeros grandes
+    char h[24];
+    achHint(i, h, sizeof(h));
+    CHECK(25 + (int)std::strlen(ACH_NAME[i]) * 6 + 4 <= 226 - (int)std::strlen(h) * 6,
+          "dica longa demais: %s", h);
+  }
+
+  // --- onda do sino ---
+  resetAll();
+  Ghost& g = ghosts[GUARDIAN];
+  curRegion = 8;
+  for (int i = 0; i < MAX_GHOST; i++) if (i != GUARDIAN) ghosts[i].alive = false;
+  g.hp = 2; g.mode = GM_DASH; g.modeUntil = g_fakeMs;
+  g.dvx = g.dvy = 0;
+  px = g.x - 40; py = g.y;
+  g_fakeMs += 1; updateGuardian(g);
+  CHECK(g.mode == GM_STUN && !ringOn, "onda com 2 de vida");
+  g.hp = 1; g.mode = GM_DASH; g.modeUntil = g_fakeMs;
+  g_fakeMs += 1; updateGuardian(g);
+  CHECK(ringOn && curSfx == SFX_RING, "sem onda com 1 de vida");
+  // perto do Guardiao (dentro do anel): nada
+  px = g.x - 10; py = g.y;
+  bool hurtIn = false;
+  for (int f = 0; f < 60 && ringOn; f++) {   // (depois o Guardiao acorda)
+    g_fakeMs += 16; int l = lives; updateGuardian(g); hurtIn |= lives < l;
+    px = g.x - 10; py = g.y;
+  }
+  CHECK(!hurtIn, "onda machucou quem estava dentro");
+  CHECK(!ringOn, "onda nao acabou");
+  // longe (mas dentro do alcance): a borda pega
+  resetAll(); curRegion = 8;
+  for (int i = 0; i < MAX_GHOST; i++) if (i != GUARDIAN) ghosts[i].alive = false;
+  g.hp = 1; g.mode = GM_DASH; g.modeUntil = g_fakeMs; g.dvx = g.dvy = 0;
+  px = g.x - 45; py = g.y;
+  if (!boxFree(px, py)) px = g.x + 45;
+  g_fakeMs += 1; updateGuardian(g);
+  int l0 = lives;
+  for (int f = 0; f < 60 && lives == l0; f++) { g_fakeMs += 16; updateGuardian(g); }
+  CHECK(lives == l0 - 1, "onda nao pegou quem fugiu");
+  // com o dash, atravessa
+  resetAll(); curRegion = 8;
+  for (int i = 0; i < MAX_GHOST; i++) if (i != GUARDIAN) ghosts[i].alive = false;
+  g.hp = 1; g.mode = GM_DASH; g.modeUntil = g_fakeMs; g.dvx = g.dvy = 0;
+  px = g.x - 45; py = g.y;
+  if (!boxFree(px, py)) px = g.x + 45;
+  g_fakeMs += 1; updateGuardian(g);
+  l0 = lives;
+  for (int f = 0; f < 60; f++) {
+    g_fakeMs += 16;
+    dashUntil = g_fakeMs + 100;
+    updateGuardian(g);
+  }
+  CHECK(lives == l0, "dash nao atravessou a onda");
+  dashUntil = 0;
+  // desenha a onda e some quando o Guardiao cai
+  ringOn = true; ringStartMs = g_fakeMs; ringX = g.x; ringY = g.y;
+  px = g.x; py = g.y + 20; camX = px - SCR_W / 2; camY = py - SCR_H / 2;
+  drawPlay();
+  resetGhosts();
+  CHECK(!ringOn, "resetGhosts nao limpou a onda");
+
+  // --- passos por chao ---
+  resetAll();
+  auto pitchAt = [&](char want) -> int {
+    for (int y = 0; y < CRYPT_H; y++)
+      for (int x = 0; x < MAP_W; x++)
+        if (tileAt(x, y) == want) { px = x * TILE + 8; py = y * TILE + 8; return stepPitch(); }
+    return 99;
+  };
+  int pg = pitchAt(','), pt = pitchAt('+'), pb = pitchAt('=');
+  CHECK(pg != 99 && pt != 99 && pb != 99, "chaos nao achados");
+  CHECK(pg < pt && pt < pb, "grama < trilha < ponte (%d %d %d)", pg, pt, pb);
+  px = 23 * TILE + 8; py = 22 * TILE + 8;   // gramado da praca
+  int over = stepPitch();
+  px = (MAP_W - 1 - 23) * TILE + 8; py = (22 + AV_Y0) * TILE + 8;   // reflexo dele
+  CHECK(inAvesso() && stepPitch() < over, "Avesso nao soa mais grave");
+  // andando, o passo sai com o tom do chao
+  resetAll();
+  for (int i = 0; i < MAX_GHOST; i++) ghosts[i].alive = false;
+  for (int i = 0; i < N_BATS; i++) bats[i].alive = false;
+  px = 23 * TILE + 8; py = 22 * TILE + 8;
+  curRegion = regionAt(px, py); curZone = zoneAt(px, py);
+  prevTileChar = tileAt((int)(px / TILE), (int)(py / TILE));
+  bool stepHeard = false;
+  for (int f = 0; f < 40; f++) {
+    vRight = true; vLastMs = g_fakeMs;
+    g_fakeMs += 16; loop();
+    if (curSfx == SFX_STEP_A || curSfx == SFX_STEP_B) {
+      stepHeard = true;
+      CHECK(sfxPitch == stepPitch(), "passo com tom errado (%d vs %d)", sfxPitch, stepPitch());
+    }
+  }
+  vRight = false;
+  CHECK(stepHeard, "nenhum passo ouvido");
+
+  // --- HUD do Avesso ---
+  resetAll();
+  px = (MAP_W - 1 - 23) * TILE + 8; py = (22 + AV_Y0) * TILE + 8;
+  camX = px - SCR_W / 2; camY = py - SCR_H / 2;
+  g_textOverflows.clear();
+  dobresMask = 1; drawPlay();
+  hasBadalo = true; drawPlay();
+  CHECK(g_textOverflows.empty(), "HUD do Avesso vaza");
+}
+
 static void testCapeBats() {
   std::printf("[capa de cinzas, dash e morcegos]\n");
   // a capa esta num bau das Catacumbas (precisa da chave de pedra)
@@ -1086,6 +1300,7 @@ int main() {
   testEggs();
   testAvesso();
   testCapeBats();
+  testV10();
   testSimulation();
   std::printf("\n%d verificacoes ok, %d falhas\n", g_pass, g_fail);
   return g_fail ? 1 : 0;

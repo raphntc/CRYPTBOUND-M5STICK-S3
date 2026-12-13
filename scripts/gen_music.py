@@ -325,6 +325,8 @@ def build_sfx():
         # v0.9.0: capa de cinzas e morcegos
         "DASH": seq((0, "A4", 30, 1), (25, "D5", 30, 1), (50, "A5", 60, 6)),
         "BAT": seq((0, "E6", 30, 1), (40, "C6", 30, 1), (80, "G5", 60, 6)),
+        # v0.10.0: a onda do sino do Guardiao ferido
+        "RING": seq((0, "D3", 380, 6), (0, "A3", 300, 1), (60, "D4", 260, 1)),
     }
 
 SONGS = build_songs() + build_fanfares()

@@ -5,7 +5,23 @@ Este plano é atualizado a cada entrega; a rotina diária avança **um item por
 dia**, sempre com README e imagens fiéis ao firmware, sem quebrar o save de
 quem já joga.
 
-## Estado atual (v0.9.0 — 2026-12-13, capa, morcegos e a noite)
+## Estado atual (v0.10.0 — 2026-12-13, conquistas e a onda do sino)
+
+A v0.10.0 atende ao pedido "faça mais melhorias":
+
+- [x] Conquistas: 10, tela depois das memórias; saem do estado do jogo e
+  ficam marcadas (chave nova "ach" no save, padrão 0); passam para o
+  próximo jogo; aviso "Conquista: ..." sem atropelar outro aviso; saves
+  antigos ganham o que já provam, sem aviso
+- [x] Guardião com 1 de vida: onda do sino no fim de cada investida (anel
+  que fere só na borda; colado no Guardião ou com o dash, passa ileso)
+- [x] Passos com tom pelo chão (grama, trilha, pedra, ponte; Avesso grave)
+- [x] HUD do Avesso com `dobres n/3`; fenda na legenda do mapa
+- [x] Testes de tudo isso; imagens novas no README
+- [ ] Trailer com capa, morcegos, conquistas e onda (precisa de novo envio
+  do vídeo ao GitHub para o player)
+
+### v0.9.0 — capa, morcegos e a noite
 
 A v0.9.0 atende ao pedido "procure melhorias e faça", seguindo esta lista:
 
@@ -277,6 +293,8 @@ Zelda/Pokémon clássicos:
 
 ### Gameplay
 - [x] Guardião com padrões: investida, invocação de fantasmas, fases — v0.4.0
+- [x] Fase final do Guardião: onda do sino — v0.10.0
+- [x] Conquistas (ficam entre jogos) — v0.10.0
 - [x] Inimigo novo: morcego de cripta (voa em senoide sobre a água) — v0.9.0
 - [x] Checkpoint de vela acesa (respawn perto) — v0.4.0
 - [x] Ataque carregado segurando BtnA — v0.4.0

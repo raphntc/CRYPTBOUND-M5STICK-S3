@@ -276,6 +276,48 @@ static void renderV09() {
   resetProgress();
 }
 
+// ---- v0.10.0: conquistas, onda do sino, HUD do Avesso ----
+static void playAv(float ctx, float cty, Dir dir, int souls);
+static void renderV10() {
+  // a onda do sino: Guardiao com 1 de vida, tonto depois da investida
+  g_fakeMs = 940000;
+  play(55, 22, DIR_RIGHT, 14, 3);
+  chestsMask = 0xF; maxLives = 4; lives = 3; hasBoot = true;
+  for (int i = 0; i < MAX_GHOST; i++) if (i != GUARDIAN) ghosts[i].alive = false;
+  Ghost& g = ghosts[GUARDIAN];
+  g.x = 58 * TILE + 8; g.y = 22 * TILE + 8;
+  g.hp = 1; g.mode = GM_STUN; g.modeUntil = g_fakeMs + 400;
+  px = 58 * TILE + 8 - 12; py = 22 * TILE + 12;
+  ringOn = true; ringStartMs = g_fakeMs - 300; ringX = g.x; ringY = g.y;
+  camX = 57 * TILE + 8 - SCR_W / 2; camY = 21 * TILE + 8 - SCR_H / 2; clampCam();
+  drawPlay();
+  shot("onda-do-sino");
+  ringOn = false;
+  // conquistas: um jogo pela metade
+  g_fakeMs = 941000;
+  play(23, 22, DIR_DOWN, 9, 1);
+  pagesMask = 0x0F; chestsMask = 0x7; eggsMask = 0x1F; avVisitedMask = 0x1F;
+  achMask = 0; achRefresh(false);
+  achMask |= 1u << 6;   // ja venceu o Guardiao uma vez (jogo anterior)
+  state = ST_ACHIEV;
+  drawAchievements();
+  shot("conquistas");
+  achMask = 0;
+  // aviso de conquista em jogo
+  g_fakeMs = 942000;
+  play(23, 22, DIR_DOWN, 1, 0);
+  toastNow("Conquista: Primeira chama");
+  drawPlay();
+  shot("conquista-aviso");
+  // HUD do Avesso: dobres 1/3
+  g_fakeMs = 943000;
+  playAv(22, 21.6f, DIR_LEFT, 8);
+  dobresMask = 1;
+  drawPlay();
+  shot("avesso-hud");
+  resetProgress();
+}
+
 // ---- o Avesso (v0.7.0; v0.8.0: o mundo inverso, escuro) ----
 static void tintBuf(uint16_t* p, int n) {   // so a tinta, sem a escuridao
   for (int i = 0; i < n; i++) {
@@ -1028,6 +1070,7 @@ int main(int argc, char** argv) {
     renderEggs();
     renderAvesso();
     renderV09();
+    renderV10();
     renderGif();
     renderMenus();
     renderCutscenes();

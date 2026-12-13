@@ -118,7 +118,8 @@ def main():
         # v0.8.0: o mundo inverso
         "avesso-mudo", "avesso-placa",
         # v0.9.0
-        "capa", "dash", "morcegos", "noite-1", "noite-14"]
+        "capa", "dash", "morcegos", "noite-1", "noite-14",
+        "onda-do-sino", "conquistas", "conquista-aviso", "avesso-hud"]
     for n in screens:
         save(frame(n), n + ".png")
 

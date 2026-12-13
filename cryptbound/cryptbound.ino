@@ -1,5 +1,5 @@
 // ============================================================
-//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.9.0)
+//  CRYPTBOUND - Souls of the Hollow Crypt  (v0.10.0)
 //  Jogo 2D modo historia, VISAO DE CIMA (top-down) e MUNDO
 //  ABERTO exploravel, para o M5StickS3 (240x135, 2 botoes).
 //
@@ -74,6 +74,8 @@
 //  direcional), morcegos de cripta em senoide sobre a agua e nas
 //  Catacumbas, poeira e morcegos ao fundo, a noite clareia conforme
 //  as almas voltam, e o Diario mostra o fps medido no aparelho.
+//  v0.10.0: 10 conquistas (ficam entre jogos), a onda do sino do
+//  Guardiao com 1 de vida, passos com o tom do chao e o HUD do Avesso.
 // ============================================================
 
 #include <M5Unified.h>
@@ -87,7 +89,7 @@
 // ---------- Tipos (antes de qualquer funcao: licao do .ino) ----------
 enum GameState {
   ST_LOADING, ST_MENU, ST_HELP, ST_CHAPTERS, ST_CUTSCENE, ST_PLAY, ST_MAP,
-  ST_DIALOG, ST_DEAD, ST_DIARY, ST_PAGES
+  ST_DIALOG, ST_DEAD, ST_DIARY, ST_PAGES, ST_ACHIEV
 };
 enum Dir { DIR_DOWN = 0, DIR_LEFT = 1, DIR_UP = 2, DIR_RIGHT = 3 };
 
@@ -692,6 +694,19 @@ static bool boxFree(float cx, float cy);
 static void hitMudo(float fromX, float fromY, bool nova);
 static bool hitBats(float fx, float fy, float r);
 static uint16_t avVisitedMask = 0;          // reflexos ja visitados (v0.8.0)
+// Conquistas (v0.10.0): ficam entre jogos (o "novo jogo" nao apaga)
+static const int N_ACH = 10;
+static uint16_t achMask = 0;                // conquistas ja feitas (salvo)
+static uint16_t achPending = 0;             // feitas, esperando o aviso
+static void achRefresh(bool announce);
+// onda do sino (v0.10.0): o Guardiao ferido no fim da investida
+static unsigned long ringStartMs = 0;
+static float ringX = 0, ringY = 0;
+static bool ringOn = false;
+static const float RING_R0 = 18, RING_V = 0.07f, RING_MAX_R = 62, RING_BAND = 4;
+static float ringRadius(unsigned long now) {
+  return RING_R0 + (float)(now - ringStartMs) * RING_V;
+}
 static int8_t curAvRegion = -1;             // reflexo onde a Vela esta
 // o Mudo (v0.8.0): nao e um fantasma comum, tem estado proprio
 static float mudoX = -1, mudoY = -1;
@@ -1236,7 +1251,7 @@ static const SongDef SONGS[SONG_COUNT] = {
   {EV_FAN_DEATH, 5, 320, 16, false},  // FAN_DEATH
   {EV_FAN_BOSS, 10, 180, 16, false},  // FAN_BOSS
 };
-enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_PORTAL, SFX_DOBRE, SFX_HEARTBEAT, SFX_MUDO, SFX_DASH, SFX_BAT, SFX_COUNT };
+enum SfxId { SFX_STEP_A, SFX_STEP_B, SFX_TURN, SFX_MENU_MOVE, SFX_MENU_OK, SFX_MENU_BACK, SFX_LOCKED, SFX_ATTACK, SFX_GHOST_FREED, SFX_GUARDIAN_HIT, SFX_HURT, SFX_DIALOG, SFX_SIGN, SFX_DOOR_LOCKED, SFX_DOOR_OPEN, SFX_ALTAR_DENIED, SFX_MAP, SFX_CANDLE, SFX_CHEST, SFX_HEART, SFX_CHARGE, SFX_NOVA, SFX_BOSS_WINDUP, SFX_BELL, SFX_CONFIRM_WIPE, SFX_QUACK, SFX_PURR, SFX_PARTY, SFX_PORTAL, SFX_DOBRE, SFX_HEARTBEAT, SFX_MUDO, SFX_DASH, SFX_BAT, SFX_RING, SFX_COUNT };
 static const SfxNote SFXN_STEP_A[] = {{0,147,45,1}};
 static const SfxNote SFXN_STEP_B[] = {{0,131,45,1}};
 static const SfxNote SFXN_TURN[] = {{0,440,35,1},{35,587,45,1}};
@@ -1271,6 +1286,7 @@ static const SfxNote SFXN_HEARTBEAT[] = {{0,73,70,1},{150,73,90,1}};
 static const SfxNote SFXN_MUDO[] = {{0,104,420,1},{0,110,420,6},{200,73,500,1}};
 static const SfxNote SFXN_DASH[] = {{0,440,30,1},{25,587,30,1},{50,880,60,6}};
 static const SfxNote SFXN_BAT[] = {{0,1319,30,1},{40,1047,30,1},{80,784,60,6}};
+static const SfxNote SFXN_RING[] = {{0,147,380,6},{0,220,300,1},{60,294,260,1}};
 static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_STEP_A, 1, 45},  // STEP_A
   {SFXN_STEP_B, 1, 45},  // STEP_B
@@ -1306,6 +1322,7 @@ static const SfxDef SFXS[SFX_COUNT] = {
   {SFXN_MUDO, 3, 700},  // MUDO
   {SFXN_DASH, 3, 110},  // DASH
   {SFXN_BAT, 3, 140},  // BAT
+  {SFXN_RING, 3, 380},  // RING
 };
 // [MUSIC-TABLES-END]
 
@@ -1480,6 +1497,8 @@ static void saveProgress() {
   prefs.putBool("badalo", hasBadalo);
   // v0.8.0
   prefs.putUShort("avvis", avVisitedMask);
+  // v0.10.0
+  prefs.putUShort("ach", achMask);
   prefs.end();
 }
 static void loadProgress() {
@@ -1519,14 +1538,18 @@ static void loadProgress() {
     dobresMask = prefs.getUChar("dobres", 0) & ((1u << N_DOBRES) - 1);
     hasBadalo = prefs.getBool("badalo", false);
     avVisitedMask = prefs.getUShort("avvis", 0) & ((1u << REGION_AVESSO) - 1);
+    achMask = prefs.getUShort("ach", 0) & ((1u << N_ACH) - 1);
   } else {  // v0.3 ou antes: o som ON/OFF vira volume medio/mudo
     volumeLvl = soundOn ? 2 : 0;
     chestsMask = 0; hasBoot = false; maxLives = 3;
     deaths = 0; playSeconds = 0; cpX = cpY = -1; finishedTrue = false;
     pagesMask = 0; gateOpen = false; eggsMask = 0; partyMode = false;
     dobresMask = 0; hasBadalo = false; avVisitedMask = 0;
+    achMask = 0;
   }
   prefs.end();
+  achPending = 0;
+  achRefresh(false);  // saves antigos ganham o que ja fizeram, sem aviso
   if (unlockedZone >= N_ZONES) unlockedZone = N_ZONES - 1;
   if (volumeLvl > 3) volumeLvl = 2;
   if (maxLives < 3 || maxLives > MAX_LIVES) maxLives = 3;
@@ -1736,6 +1759,7 @@ static void resetGhosts() {
     b.alive = true;
     b.respawnAt = 0;
   }
+  ringOn = false;
 }
 static void placeAtZone(uint8_t z) {
   px = ZONE_SPAWN[z][0] * TILE + TILE / 2;
@@ -3514,12 +3538,13 @@ static void drawMap() {
   const int lx = 202;
   gfx.setTextDatum(middle_left);
   gfx.setTextColor(C_MUTED);
-  gfx.fillCircle(lx, 20, 1, C_FLAME);                 gfx.drawString("alma", lx + 6, 20);
-  gfx.fillCircle(lx, 32, 2, C_GOLD);                  gfx.drawString("chave", lx + 6, 32);
-  gfx.fillRect(lx - 1, 43, 3, 3, RGB565(150, 100, 50)); gfx.drawString("bau", lx + 6, 44);
-  gfx.fillRect(lx - 1, 55, 3, 3, RGB565(196, 180, 140)); gfx.drawString("memo", lx + 6, 56);
-  gfx.drawCircle(lx, 68, 2, C_FLAME2);                gfx.drawString("vela", lx + 6, 68);
-  gfx.fillCircle(lx, 80, 2, C_EYE);                   gfx.drawString("voce", lx + 6, 80);
+  gfx.fillCircle(lx, 18, 1, C_FLAME);                 gfx.drawString("alma", lx + 6, 18);
+  gfx.fillCircle(lx, 28, 2, C_GOLD);                  gfx.drawString("chave", lx + 6, 28);
+  gfx.fillRect(lx - 1, 37, 3, 3, RGB565(150, 100, 50)); gfx.drawString("bau", lx + 6, 38);
+  gfx.fillRect(lx - 1, 47, 3, 3, RGB565(196, 180, 140)); gfx.drawString("memo", lx + 6, 48);
+  gfx.drawCircle(lx, 58, 2, C_FLAME2);                gfx.drawString("vela", lx + 6, 58);
+  gfx.fillRect(lx - 1, 67, 3, 3, RGB565(150, 90, 210)); gfx.drawString("fenda", lx + 6, 68);
+  gfx.fillCircle(lx, 78, 2, C_EYE);                   gfx.drawString("voce", lx + 6, 78);
   char buf[64];
   gfx.setTextDatum(middle_center);
   gfx.setTextColor(C_FLAME);
@@ -3641,6 +3666,121 @@ static int chestsTotal() {
   int n = 0;
   for (int i = 0; i < N_CHESTS; i++) if (chestsMask & (1u << i)) n++;
   return n;
+}
+
+// ---------- Conquistas (v0.10.0) ----------
+// Todas saem do estado do jogo; o que ja foi feito fica marcado em
+// achMask, entao morrer depois ou comecar de novo nao tira nada.
+static const uint32_t ACH_FAST_SEC = 40 * 60;   // corrida: menos de 40 min
+static const char* const ACH_NAME[N_ACH] = {
+  "Primeira chama", "Todas as almas", "Seis memorias", "Quatro baus",
+  "Sete segredos", "Avesso inteiro", "Guardiao vencido", "O sino inteiro",
+  "Sem morrer", "Corrida da vela",
+};
+static int avVisitedTotal() {
+  int n = 0;
+  for (int i = 0; i < REGION_AVESSO; i++) if (avVisitedMask & (1u << i)) n++;
+  return n;
+}
+static bool achCheck(int i) {
+  switch (i) {
+    case 0: return flamesTotal() >= 1;
+    case 1: return flamesTotal() >= TOTAL_FLAMES;
+    case 2: return pagesTotal() >= N_PAGES;
+    case 3: return chestsTotal() >= N_CHESTS;
+    case 4: return eggsTotal() >= N_EGGS;
+    case 5: return avVisitedTotal() >= REGION_AVESSO;
+    case 6: return finished;
+    case 7: return finishedTrue && hasBadalo;
+    // mortes e tempo so crescem: se ja terminou com 0 mortes / pouco
+    // tempo, foi assim no momento do final
+    case 8: return finished && deaths == 0;
+    case 9: return finished && playSeconds < ACH_FAST_SEC;
+  }
+  return false;
+}
+// o que falta, em poucas letras (ate 16 caracteres)
+static void achHint(int i, char* out, size_t n) {
+  switch (i) {
+    case 0: snprintf(out, n, "liberte 1 alma"); break;
+    case 1: snprintf(out, n, "almas %d/%d", flamesTotal(), TOTAL_FLAMES); break;
+    case 2: snprintf(out, n, "memorias %d/%d", pagesTotal(), N_PAGES); break;
+    case 3: snprintf(out, n, "baus %d/%d", chestsTotal(), N_CHESTS); break;
+    case 4: snprintf(out, n, "segredos %d/%d", eggsTotal(), N_EGGS); break;
+    case 5: snprintf(out, n, "reflexos %d/%d", avVisitedTotal(), REGION_AVESSO); break;
+    case 6: snprintf(out, n, "chegue ao altar"); break;
+    case 7: snprintf(out, n, "14 almas + badalo"); break;
+    case 8: snprintf(out, n, "final, 0 mortes"); break;
+    default: snprintf(out, n, "final em 40 min"); break;
+  }
+}
+static int achTotal() {
+  int n = 0;
+  for (int i = 0; i < N_ACH; i++) if (achMask & (1u << i)) n++;
+  return n;
+}
+static void achRefresh(bool announce) {
+  for (int i = 0; i < N_ACH; i++) {
+    uint16_t b = (uint16_t)(1u << i);
+    if (!(achMask & b) && achCheck(i)) {
+      achMask |= b;
+      if (announce) achPending |= b;
+    }
+  }
+}
+// avisa uma conquista nova por vez, sem atropelar outro aviso
+static void achAnnounce() {
+  if (!achPending || millis() < toastUntil || state != ST_PLAY) return;
+  for (int i = 0; i < N_ACH; i++) {
+    if (!(achPending & (1u << i))) continue;
+    achPending &= (uint16_t)~(1u << i);
+    char buf[40];
+    snprintf(buf, sizeof(buf), "Conquista: %s", ACH_NAME[i]);
+    showToast(buf);
+    sfxPlay(SFX_CHEST, 5);
+    saveProgress();
+    return;
+  }
+}
+static void drawAchievements() {
+  gfx.fillScreen(RGB565(10, 9, 8));
+  gfx.fillRoundRect(6, 4, 228, 127, 6, RGB565(28, 24, 30));
+  gfx.drawRoundRect(6, 4, 228, 127, 6, RGB565(110, 84, 46));
+  gfx.setTextDatum(middle_center);
+  gfx.setTextSize(1);
+  gfx.setTextColor(C_GOLD);
+  gfx.drawString("~ Conquistas ~", 120, 13);
+  char buf[24];
+  snprintf(buf, sizeof(buf), "%d/%d", achTotal(), N_ACH);
+  gfx.setTextDatum(middle_right);
+  gfx.setTextColor(C_FLAME);
+  gfx.drawString(buf, 228, 13);
+  gfx.drawFastHLine(14, 21, 212, RGB565(72, 58, 38));
+  for (int i = 0; i < N_ACH; i++) {
+    int y = 27 + i * 9;
+    bool done = achMask & (1u << i);
+    if (done) {  // chaminha acesa
+      gfx.fillCircle(17, y, 3, C_FLAME);
+      gfx.fillCircle(17, y + 1, 1, C_GOLD);
+    } else {
+      gfx.drawCircle(17, y, 3, RGB565(70, 64, 60));
+    }
+    gfx.setTextDatum(middle_left);
+    gfx.setTextColor(done ? C_BONE : RGB565(120, 112, 104));
+    gfx.drawString(ACH_NAME[i], 25, y);
+    gfx.setTextDatum(middle_right);
+    if (done) {
+      gfx.setTextColor(C_GOLD);
+      gfx.drawString("feito", 226, y);
+    } else {
+      achHint(i, buf, sizeof(buf));
+      gfx.setTextColor(C_MUTED);
+      gfx.drawString(buf, 226, y);
+    }
+  }
+  gfx.setTextDatum(middle_center);
+  gfx.setTextColor(C_MUTED);
+  gfx.drawString("A volta ao jogo   B mapa", 120, 124);
 }
 static bool guardianFightOn() {
   const Ghost& g = ghosts[GUARDIAN];
@@ -3937,6 +4077,18 @@ static void drawPlay() {
     }
     drawDust();
     drawSkyBats();
+    if (ringOn && ghosts[GUARDIAN].alive) {  // v0.10.0: a onda do sino
+      float r = ringRadius(millis());
+      if (r <= RING_MAX_R) {
+        int cx = (int)ringX - (int)camX, cy = (int)ringY - (int)camY;
+        uint8_t k = (uint8_t)(220 - (r - RING_R0) * 2.6f);   // apaga ao crescer
+        gfx.drawCircle(cx, cy, (int)r, RGB565(k, k * 3 / 4, k / 3));
+        gfx.drawCircle(cx, cy, (int)r - 1, RGB565(k, k * 3 / 4, k / 3));
+        gfx.drawCircle(cx, cy, (int)r - 3, RGB565(k / 2, k / 3, k / 6));
+        if (r > RING_R0 + 8)
+          gfx.drawCircle(cx, cy, (int)r - 9, RGB565(k / 3, k / 4, k / 8));
+      }
+    }
   }
   if (av) {
     // o Avesso: o cenario e os seus moradores ganham as cores do lado
@@ -4079,6 +4231,14 @@ static void drawPlay() {
   if (hasBadalo) {  // badalo do sino (v0.7.0)
     gfx.drawFastVLine(hx + 3, 3, 5, C_MUTED);
     gfx.fillCircle(hx + 3, 9, 2, C_GOLD);
+  }
+  if (inAvesso() && !hasBadalo) {  // v0.10.0: a busca do Avesso a vista
+    snprintf(buf, sizeof(buf), "dobres %d/%d", dobresTotal(), N_DOBRES);
+    gfx.fillRoundRect(2, 17, 72, 11, 3, RGB565(6, 7, 8));
+    gfx.drawCircle(9, 22, 3, RGB565(150, 90, 210));
+    gfx.drawPixel(9, 22, C_GOLD);
+    gfx.setTextColor(RGB565(196, 170, 230));
+    gfx.drawString(buf, 15, 23);
   }
   gfx.fillRoundRect(SCR_W - 22, 2, 20, 11, 3, RGB565(6, 7, 8));
   drawBattery(SCR_W - 20, 4);
@@ -4448,6 +4608,7 @@ static bool interactOrAttack() {
     } else {
       finished = true;
       if (flamesTotal() >= TOTAL_FLAMES) finishedTrue = true;
+      achRefresh(true);   // avisadas na volta ao jogo
       saveProgress();
       // tema do final assume (desiredSong); 14 almas = final verdadeiro,
       // e com as 6 memorias o Sineiro ganha o epilogo
@@ -4503,6 +4664,30 @@ static void releaseNova() {
   }
 }
 
+// passos (v0.10.0): o chao muda o som. Grama abafa, ponte de madeira
+// estala mais agudo, pedra da cripta ecoa; no Avesso tudo soa mais grave
+static int8_t stepPitch() {
+  char c = tileAt((int)(px / TILE), (int)(py / TILE));
+  int8_t p = 0;
+  switch (c) {
+    case ',': p = -3; break;           // grama
+    case '+': p = 0; break;            // trilha
+    case '=': p = 5; break;            // ponte
+    case 'b': case 'B': p = -1; break; // lajes e tumbas
+    default: p = 2; break;             // pedra da cripta e da vila
+  }
+  if (inAvesso()) p -= 6;
+  return p;
+}
+// onda do sino (v0.10.0): com 1 de vida, cada investida termina num
+// toque surdo do sino que se espalha em anel
+static void startRing(const Ghost& g) {
+  if (g.hp != 1) return;
+  ringOn = true;
+  ringStartMs = millis();
+  ringX = g.x; ringY = g.y;
+  sfxPlay(SFX_RING);
+}
 static void updateGuardian(Ghost& g) {
   unsigned long now = millis();
   float d2 = dist2(px, py, g.x, g.y);
@@ -4533,7 +4718,10 @@ static void updateGuardian(Ghost& g) {
       break;
     case GM_DASH:
       vx = g.dvx; vy = g.dvy;
-      if (now >= g.modeUntil) { g.mode = GM_STUN; g.modeUntil = now + 650; }
+      if (now >= g.modeUntil) {
+        g.mode = GM_STUN; g.modeUntil = now + 650;
+        startRing(g);
+      }
       break;
     case GM_STUN:  // cansado: a janela para golpear
       if (now >= g.modeUntil) {
@@ -4554,8 +4742,17 @@ static void updateGuardian(Ghost& g) {
     g.modeUntil = now + 1000;
     shakeUntil = now + 160;
     sfxPlay(SFX_GUARDIAN_HIT);
+    startRing(g);
   }
   if (d2 < 15 * 15 && g.mode != GM_STUN) hurtPlayer(g.x, g.y);
+  // a onda so machuca na borda: quem ficou perto do Guardiao esta
+  // dentro dela; quem fugiu leva, a nao ser que atravesse com o dash
+  if (ringOn) {
+    float r = ringRadius(now);
+    if (r > RING_MAX_R) ringOn = false;
+    else if (fabsf(sqrtf(dist2(px, py, ringX, ringY)) - r) < RING_BAND)
+      hurtPlayer(ringX, ringY);
+  }
 }
 
 // Reflexo (v0.7.0): nao persegue; anda o passo da Vela espelhado
@@ -4815,7 +5012,7 @@ static void updatePlay() {
   if (walkingNow && millis() - lastStepSfxMs > (hasBoot ? 220UL : 270UL)) {
     lastStepSfxMs = millis();
     stepSfxAlt = !stepSfxAlt;
-    sfxPlay(stepSfxAlt ? SFX_STEP_A : SFX_STEP_B);
+    sfxPlay(stepSfxAlt ? SFX_STEP_A : SFX_STEP_B, stepPitch());
   }
   float stepOx = px, stepOy = py;
   // capa de cinzas (v0.9.0): dash curto na direcao do passo, sem dano
@@ -5268,12 +5465,18 @@ void loop() {
 
     case ST_PAGES:
       if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; aCharging = false; }
-      else if (inB) {  // proxima memoria lida; depois da ultima, volta ao mapa
+      else if (inB) {  // proxima memoria lida; depois da ultima, as conquistas
         int nx = pagesMask ? nextReadPage(pageView + 1) : -1;
         if (nx >= 0) { pageView = (uint8_t)nx; sfxPlay(SFX_DIALOG, -2); }
-        else { sfxPlay(SFX_MAP); state = ST_MAP; }
+        else { sfxPlay(SFX_SIGN); state = ST_ACHIEV; }
       }
-      if (state == ST_PAGES) drawPages(); else if (state == ST_MAP) drawMap(); else drawPlay();
+      if (state == ST_PAGES) drawPages(); else if (state == ST_ACHIEV) drawAchievements(); else drawPlay();
+      break;
+
+    case ST_ACHIEV:  // v0.10.0
+      if (inA || inStart) { sfxPlay(SFX_MAP); state = ST_PLAY; aCharging = false; }
+      else if (inB) { sfxPlay(SFX_MAP); state = ST_MAP; }
+      if (state == ST_ACHIEV) drawAchievements(); else if (state == ST_MAP) drawMap(); else drawPlay();
       break;
 
     case ST_PLAY: {
@@ -5295,7 +5498,9 @@ void loop() {
         playAccumMs -= 1000;
         playSeconds++;
         if (playSeconds % 120 == 0) saveProgress();  // tempo salvo a cada 2 min
+        achRefresh(true);
       }
+      achAnnounce();
       if (state == ST_MAP) drawMap();
       else if (state == ST_DEAD)
         drawMessage("A chama apagou...", deathSub(), C_BLOOD);
