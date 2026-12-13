@@ -2,15 +2,12 @@
   <img src="assets/banner.svg" alt="CRYPTBOUND — Souls of the Hollow Crypt" width="920">
 </p>
 
-<p align="center">
-  <a href="assets/trailer.mp4?raw=true">
-    <img src="assets/trailer.webp" alt="Trailer do CRYPTBOUND (82 s): prólogo, mundo aberto, almas, fantasmas, o portal para o mundo inverso, o Mudo, a luta com o Guardião do Silêncio, segredos e o final do sino" width="720">
-  </a>
-</p>
+https://github.com/user-attachments/assets/30e63c04-58db-4bb7-a7c0-4beb3100227f
 
 <p align="center">
-  <b><a href="assets/trailer.mp4?raw=true">🔊 Ver o trailer com som (MP4, 1280×720)</a></b><br>
-  <sub>o trailer inteiro toca acima sem som (o GitHub não toca o áudio de vídeos do repositório dentro do README); clique nele para abrir o vídeo com trilha e efeitos</sub>
+  <sub>🎬 trailer com som (82 s), jogado pelo próprio firmware. Não abriu o player?
+  <a href="assets/trailer.mp4?raw=true">baixe o MP4</a> ou veja a
+  <a href="assets/trailer.webp">versão animada sem som</a></sub>
 </p>
 
 <p align="center">
